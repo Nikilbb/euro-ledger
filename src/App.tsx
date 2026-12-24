@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import {
   Camera,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -730,15 +731,41 @@ export function App() {
       <header className="sticky top-0 z-30 bg-[#FAF9F7]/95 backdrop-blur-md border-b border-[#E7E5E0] safe-area-header">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="flex items-center justify-between gap-2 sm:gap-4 h-16">
-            {/* Brand */}
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {/* Brand & Currency Dropdown */}
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-[#1A1918] text-white flex items-center justify-center font-display text-lg leading-none shrink-0">
                 {activeSymbol.length <= 2 ? activeSymbol : activeCurrency}
               </div>
-              <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[#1A1918] truncate">
-                  Euro Ledger
-                </h1>
+              <h1 className="hidden min-[440px]:block text-sm sm:text-base font-semibold tracking-tight text-[#1A1918] truncate">
+                Euro Ledger
+              </h1>
+              <div className="relative shrink-0">
+                <select
+                  value={activeCurrency}
+                  onChange={(e) => {
+                    if (e.target.value === '__more__') {
+                      setActiveTab('settings');
+                      return;
+                    }
+                    if (e.target.value) void handleUpdatePreferences({ currency: e.target.value });
+                  }}
+                  aria-label="Select currency"
+                  title="Change currency"
+                  className="appearance-none pl-2.5 pr-6 py-1.5 rounded-xl text-xs font-semibold text-[#1A1918] bg-white border border-[#DFDCD5] hover:bg-[#F3F1EC] focus:outline-none focus:border-[#1E6B4F] shadow-2xs transition-colors"
+                >
+                  {!POPULAR_CURRENCIES.some((c) => c.code === activeCurrency) && (
+                    <option value={activeCurrency}>
+                      {activeSymbol} {activeCurrency}
+                    </option>
+                  )}
+                  {POPULAR_CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.symbol ? `${c.symbol} ` : ''}{c.code}
+                    </option>
+                  ))}
+                  <option value="__more__">Other code…</option>
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[#6B6862] pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2" />
               </div>
             </div>
 
@@ -767,24 +794,6 @@ export function App() {
 
             {/* Actions & Auth */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <select
-                value={POPULAR_CURRENCIES.some((c) => c.code === activeCurrency) ? activeCurrency : ''}
-                onChange={(e) => {
-                  if (e.target.value) void handleUpdatePreferences({ currency: e.target.value });
-                }}
-                aria-label="Select currency"
-                title="Change currency"
-                className="hidden sm:block px-2 py-2 rounded-xl text-xs font-semibold text-[#1A1918] bg-white border border-[#DFDCD5] hover:bg-[#F3F1EC] focus:outline-none focus:border-[#1E6B4F] transition-colors"
-              >
-                {!POPULAR_CURRENCIES.some((c) => c.code === activeCurrency) && (
-                  <option value="">{activeCurrency}</option>
-                )}
-                {POPULAR_CURRENCIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.symbol ? `${c.symbol} ` : ''}{c.code}
-                  </option>
-                ))}
-              </select>
               <button
                 type="button"
                 onClick={() => setReceiptModalOpen(true)}
