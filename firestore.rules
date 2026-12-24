@@ -35,9 +35,9 @@ rules_version = '2';
 // Document ID: {userId} (matches authenticated UID)
 // Fields:
 //   - ownerId: string (required, immutable, 1..128 chars, == userId) - Authenticated owner UID
-//   - customExpenseCategories: list of unique strings (required, size <= 25, each 1..50 chars)
-//   - customIncomeCategories: list of unique strings (required, size <= 20, each 1..50 chars)
-//   - customPaymentMethods: list of unique strings (required, size <= 20, each 1..50 chars)
+//   - customExpenseCategories: list of unique non-empty strings (required, size <= 25, joined size <= 1300 chars)
+//   - customIncomeCategories: list of unique non-empty strings (required, size <= 20, joined size <= 1050 chars)
+//   - customPaymentMethods: list of unique non-empty strings (required, size <= 20, joined size <= 1050 chars)
 //   - alertThresholdPct: int (required, 50..100) - Nearing-limit warning threshold percentage
 //   - currency: string (optional, ISO-4217 3 uppercase letters) - Active display/ledger currency code
 //   - updatedAt: timestamp (required, == request.time on create and update) - Last-updated timestamp
@@ -124,39 +124,15 @@ service cloud.firestore {
         && monthStr.matches("^(\\d{4}-(0[1-9]|1[0-2])|default)$");
     }
 
-    // Validates a list element at idx when present (avoids ternary and out-of-bounds access).
-    function isValidLabelAt(items, idx) {
-      return items.size() <= idx
-        || (items[idx] is string && items[idx].size() >= 1 && items[idx].size() <= 50);
-    }
-
-    function isValidLabelSlice5(items, start) {
-      return isValidLabelAt(items, start)
-        && isValidLabelAt(items, start + 1)
-        && isValidLabelAt(items, start + 2)
-        && isValidLabelAt(items, start + 3)
-        && isValidLabelAt(items, start + 4);
-    }
-
-    function isValidLabelList20(items) {
+    // Compact label-list validator staying well under Firestore's 1000-expression cap.
+    // list.join(',') requires every element to be a string (non-strings fail closed)
+    // and bounds total serialized size without per-index helper recursion.
+    function isValidLabelList(items, maxItems, maxTotalLen) {
       return items is list
-        && items.size() <= 20
-        && isValidLabelSlice5(items, 0)
-        && isValidLabelSlice5(items, 5)
-        && isValidLabelSlice5(items, 10)
-        && isValidLabelSlice5(items, 15)
-        && items.size() == items.toSet().size();
-    }
-
-    function isValidLabelList25(items) {
-      return items is list
-        && items.size() <= 25
-        && isValidLabelSlice5(items, 0)
-        && isValidLabelSlice5(items, 5)
-        && isValidLabelSlice5(items, 10)
-        && isValidLabelSlice5(items, 15)
-        && isValidLabelSlice5(items, 20)
-        && items.size() == items.toSet().size();
+        && items.size() <= maxItems
+        && items.size() == items.toSet().size()
+        && !('' in items)
+        && (items.size() == 0 || items.join(',').size() <= maxTotalLen);
     }
 
     // ===============================================================
@@ -239,9 +215,9 @@ service cloud.firestore {
       return data.keys().hasAll(requiredFields)
         && data.keys().hasOnly(allowedFields)
         && isNonEmptyString(data.ownerId, 128)
-        && isValidLabelList25(data.customExpenseCategories)
-        && isValidLabelList20(data.customIncomeCategories)
-        && isValidLabelList20(data.customPaymentMethods)
+        && isValidLabelList(data.customExpenseCategories, 25, 1300)
+        && isValidLabelList(data.customIncomeCategories, 20, 1050)
+        && isValidLabelList(data.customPaymentMethods, 20, 1050)
         && data.alertThresholdPct is int
         && data.alertThresholdPct >= 50
         && data.alertThresholdPct <= 100
