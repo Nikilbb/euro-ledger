@@ -138,18 +138,26 @@ export async function preprocessReceiptImage(file: File): Promise<Blob | File> {
   }
 }
 
-function extractMoneyCandidates(line: string): number[] {
-  // Normalize common OCR quirks around euro amounts
+function extractMoneyCandidates(line: string, allowInteger = false): number[] {
+  // Normalize common OCR quirks around currency amounts
   const cleaned = line
-    .replace(/([€$£]|EUR)\s*[Oo](?=[.,]\d)/g, '$10')
+    .replace(/([€₹$£¥]|EUR|INR|USD|GBP|AED|CHF|Rs\.?)\s*[Oo](?=[.,]?\d)/gi, '$10')
     .replace(/(\d)[Oo](?=[.,]\d{2}\b)/g, '$10')
     .replace(/(\d)[,.]\s+(\d{2}\b)/g, '$1.$2');
 
-  const regex = /(?:€|EUR\s*)?(\d{1,3}(?:[.,\s]\d{3})*[.,]\d{2}|\d+[.,]\d{2})(?:\s*(?:€|EUR))?/gi;
+  const curPat = '(?:€|₹|\\$|£|¥|₩|₺|฿|₱|₫|(?:EUR|INR|USD|GBP|JPY|AED|CAD|AUD|CHF|SGD|CNY|KRW|SEK|NOK|DKK|PLN|BRL|MXN|ZAR|TRY|SAR|QAR|PKR|BDT|LKR|NPR|Rs\\.?)\\s*)';
+  const curSuffixPat = '(?:\\s*(?:€|₹|\\$|£|¥|₩|₺|฿|₱|₫|EUR|INR|USD|GBP|JPY|AED|CAD|AUD|CHF|SGD|CNY|KRW|SEK|NOK|DKK|PLN|BRL|MXN|ZAR|TRY|SAR|QAR|PKR|BDT|LKR|NPR|Rs\\.?))';
+  const numPat = allowInteger
+    ? '(\\d{1,3}(?:[.,\\s]\\d{3})+(?:[.,]\\d{2})?|\\d+(?:[.,]\\d{2})?)(?!\\d)'
+    : '(\\d{1,3}(?:[.,\\s]\\d{3})*[.,]\\d{2}|\\d+[.,]\\d{2})(?!\\d)';
+
+  const regex = new RegExp(`${curPat}?${numPat}${curSuffixPat}?`, 'gi');
   const results: number[] = [];
   let match: RegExpExecArray | null;
   while ((match = regex.exec(cleaned)) !== null) {
     const token = match[1].replace(/\s+/g, '');
+    // Skip obvious years (e.g. 2024..2035) when integer fallback is enabled
+    if (allowInteger && /^20[23]\d$/.test(token)) continue;
     const cents = parseEurToCents(token);
     if (cents !== null && cents > 0 && cents <= 50_000_000) {
       results.push(cents);
@@ -160,12 +168,12 @@ function extractMoneyCandidates(line: string): number[] {
 
 function extractAmount(lines: string[]): { cents: number | null; confidence: OcrConfidence } {
   const scored: Array<{ cents: number; score: number }> = [];
+  const hasAnyCurrencyRe = /[€₹$£¥₩₺฿₱₫]|\b(eur|inr|usd|gbp|jpy|aed|cad|aud|chf|sgd|cny|krw|sek|nok|dkk|pln|brl|mxn|zar|try|sar|qar|pkr|bdt|lkr|npr|rs\.?)\b/i;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const lower = line.toLowerCase();
-    const amounts = extractMoneyCandidates(line);
-    const hasCurrency = /€|\beur\b/i.test(line);
+    const hasCurrency = hasAnyCurrencyRe.test(line);
 
     const isExcluded = EXCLUDE_TOTAL_KEYWORDS.some((kw) => lower.includes(kw));
     let matchedKeywordRank = 0;
@@ -176,6 +184,8 @@ function extractAmount(lines: string[]): { cents: number | null; confidence: Ocr
       }
     }
 
+    const amounts = extractMoneyCandidates(line, matchedKeywordRank > 0 || hasCurrency);
+
     if (matchedKeywordRank > 0 && !isExcluded) {
       if (amounts.length > 0) {
         const lastAmt = amounts[amounts.length - 1];
@@ -185,7 +195,7 @@ function extractAmount(lines: string[]): { cents: number | null; confidence: Ocr
         });
       } else if (i + 1 < lines.length) {
         // Sometimes the TOTAL label is on one line and the amount is on the next
-        const nextAmounts = extractMoneyCandidates(lines[i + 1]);
+        const nextAmounts = extractMoneyCandidates(lines[i + 1], true);
         if (nextAmounts.length > 0) {
           scored.push({
             cents: nextAmounts[nextAmounts.length - 1],

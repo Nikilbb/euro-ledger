@@ -140,6 +140,12 @@
           "type": "integer",
           "description": "Percentage threshold (50-100) at which nearing-limit alerts appear."
         },
+        "currency": {
+          "type": "string",
+          "description": "Optional active 3-letter ISO-4217 currency code (e.g., EUR, INR, USD, GBP, JPY).",
+          "maxLength": 3,
+          "pattern": "^[A-Z]{3}$"
+        },
         "updatedAt": {
           "type": "timestamp",
           "description": "Server last-updated timestamp."

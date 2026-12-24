@@ -30,8 +30,8 @@ function escapeCsvCell(value: string): string {
   return needsQuotes ? `"${safe}"` : safe;
 }
 
-export function transactionsToCsv(transactions: Transaction[]): string {
-  const header = ['date', 'type', 'amount', 'category', 'merchant', 'paymentMethod', 'notes'];
+export function transactionsToCsv(transactions: Transaction[], currency = 'EUR'): string {
+  const header = ['date', 'type', 'amount', 'currency', 'category', 'merchant', 'paymentMethod', 'notes'];
   const lines = [header.join(',')];
   for (const tx of transactions) {
     lines.push(
@@ -39,6 +39,7 @@ export function transactionsToCsv(transactions: Transaction[]): string {
         tx.date,
         tx.type,
         (tx.amountCents / 100).toFixed(2),
+        currency,
         escapeCsvCell(tx.category),
         escapeCsvCell(tx.merchant),
         escapeCsvCell(tx.paymentMethod),

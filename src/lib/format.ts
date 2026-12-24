@@ -1,46 +1,40 @@
-const EUR_FORMATTER = new Intl.NumberFormat('en-IE', {
-  style: 'currency',
-  currency: 'EUR',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+import {
+  DEFAULT_CURRENCY,
+  formatMinorToInput,
+  formatMoney,
+  formatMoneyCompact,
+  formatMoneySigned,
+} from './currency';
 
-const EUR_COMPACT = new Intl.NumberFormat('en-IE', {
-  style: 'currency',
-  currency: 'EUR',
-  maximumFractionDigits: 0,
-});
-
-export function formatEur(cents: number): string {
-  return EUR_FORMATTER.format(cents / 100);
+export function formatEur(cents: number, currency: string = DEFAULT_CURRENCY): string {
+  return formatMoney(cents, currency);
 }
 
-export function formatEurSigned(cents: number): string {
-  if (cents === 0) return EUR_FORMATTER.format(0);
-  const abs = EUR_FORMATTER.format(Math.abs(cents) / 100);
-  return cents > 0 ? `+${abs}` : `-${abs}`;
+export function formatEurSigned(cents: number, currency: string = DEFAULT_CURRENCY): string {
+  return formatMoneySigned(cents, currency);
 }
 
-export function formatEurCompact(cents: number): string {
-  return EUR_COMPACT.format(cents / 100);
+export function formatEurCompact(cents: number, currency: string = DEFAULT_CURRENCY): string {
+  return formatMoneyCompact(cents, currency);
 }
 
-export function centsToInput(cents: number): string {
-  return (cents / 100).toFixed(2);
+export function centsToInput(cents: number, currency: string = DEFAULT_CURRENCY): string {
+  return formatMinorToInput(cents, currency);
 }
 
 /**
- * Parses standard (1234.56) or European (1.234,56 / 12,50) monetary strings
- * into integer Euro cents. Returns null if invalid.
+ * Parses standard (1234.56), Indian (1,24,500.50), or European (1.234,56 / 12,50)
+ * monetary strings with any currency symbol or 3-letter ISO code into integer ×100 minor units.
+ * Returns null if invalid.
  */
 export function parseEurToCents(raw: string): number | null {
   if (!raw) return null;
   let cleaned = raw
     .trim()
-    .replace(/€/g, '')
-    .replace(/EUR/gi, '')
-    .replace(/\s+/g, '')
-    .replace(/[\u00A0\u202F]/g, '');
+    .replace(/[\u00A0\u202F\s]+/g, '')
+    .replace(/\bRs\.?\b/gi, '')
+    .replace(/[€₹$£¥₩₺฿₱₫CHF]/gi, '')
+    .replace(/[A-Za-z]{2,4}(?=[+-]?\d|\()|(?<=\d)[A-Za-z]{2,4}/g, '');
 
   if (!cleaned) return null;
 
@@ -56,7 +50,7 @@ export function parseEurToCents(raw: string): number | null {
       // European: 1.234,56
       cleaned = cleaned.replace(/\./g, '').replace(',', '.');
     } else {
-      // Standard: 1,234.56
+      // Standard / Indian: 1,234.56 or 1,24,500.50
       cleaned = cleaned.replace(/,/g, '');
     }
   } else if (lastComma > -1) {
@@ -68,7 +62,7 @@ export function parseEurToCents(raw: string): number | null {
     }
   }
 
-  if (!/^-?\d+(\.\d{1,6})?$/.test(cleaned)) return null;
+  if (!/^[+-]?\d+(\.\d{1,6})?$/.test(cleaned)) return null;
   const num = Number(cleaned);
   if (!Number.isFinite(num)) return null;
   const cents = Math.round(num * 100);

@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Plus, Trash2, Copy } from 'lucide-react';
 import type { Budget, BudgetStatus } from '../types';
 import { getCategoryColor, OVERALL_BUDGET_KEY } from '../lib/constants';
-import { centsToInput, formatEur, formatMonthLabel, parseEurToCents } from '../lib/format';
+import { useCurrency } from '../lib/CurrencyContext';
+import { formatMonthLabel, parseEurToCents } from '../lib/format';
 
 interface BudgetsViewProps {
   month: string;
@@ -29,6 +30,7 @@ export function BudgetsView({
   onDeleteBudget,
   onUpdateThreshold,
 }: BudgetsViewProps) {
+  const { currency, symbol, format: formatMoney, formatInput: centsToInput } = useCurrency();
   const [overallInput, setOverallInput] = useState(
     overallBudget ? centsToInput(overallBudget.limitCents) : ''
   );
@@ -69,7 +71,7 @@ export function BudgetsView({
     setFormError(null);
     const cents = parseEurToCents(overallInput);
     if (!cents || cents <= 0) {
-      setFormError('Enter a valid overall monthly limit above €0.00.');
+      setFormError(`Enter a valid overall monthly limit above ${formatMoney(0)}.`);
       return;
     }
     setSavingOverall(true);
@@ -85,7 +87,7 @@ export function BudgetsView({
     setFormError(null);
     const cents = parseEurToCents(newLimit);
     if (!cents || cents <= 0) {
-      setFormError('Enter a valid category budget above €0.00.');
+      setFormError(`Enter a valid category budget above ${formatMoney(0)}.`);
       return;
     }
     setSavingNew(true);
@@ -101,7 +103,7 @@ export function BudgetsView({
     setFormError(null);
     const cents = parseEurToCents(editVal);
     if (!cents || cents <= 0) {
-      setFormError('Enter a valid limit above €0.00.');
+      setFormError(`Enter a valid limit above ${formatMoney(0)}.`);
       return;
     }
     await onSaveBudget(status.category, cents, status.monthSource);
@@ -144,11 +146,11 @@ export function BudgetsView({
         <form onSubmit={handleSaveOverall} className="mt-5 flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[180px] max-w-xs">
             <label htmlFor="overall-limit" className="block text-xs font-medium text-[#57544E] mb-1">
-              Limit (EUR)
+              Limit ({currency})
             </label>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B6862] font-medium">
-                €
+                {symbol}
               </span>
               <input
                 id="overall-limit"
@@ -212,9 +214,9 @@ export function BudgetsView({
                   <CheckCircle2 className="w-4 h-4 text-[#1E6B4F]" />
                 )}
                 <span className="font-semibold text-[#1A1918] tabular-nums">
-                  {formatEur(monthExpenseTotal)}{' '}
+                  {formatMoney(monthExpenseTotal)}{' '}
                   <span className="font-normal text-[#6B6862]">
-                    spent of {formatEur(overallBudget.limitCents)}
+                    spent of {formatMoney(overallBudget.limitCents)}
                   </span>
                 </span>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#F3F1EC] text-[#6B6862]">
@@ -231,8 +233,8 @@ export function BudgetsView({
                 }`}
               >
                 {overallBudget.level === 'over'
-                  ? `Over by ${formatEur(Math.abs(overallBudget.remainingCents))} (${overallBudget.pct}%)`
-                  : `${formatEur(overallBudget.remainingCents)} remaining (${overallBudget.pct}%)`}
+                  ? `Over by ${formatMoney(Math.abs(overallBudget.remainingCents))} (${overallBudget.pct}%)`
+                  : `${formatMoney(overallBudget.remainingCents)} remaining (${overallBudget.pct}%)`}
               </span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-[#EFECE6] overflow-hidden">
@@ -249,9 +251,9 @@ export function BudgetsView({
             </div>
             {totalCategoryAllocated > 0 && (
               <p className="text-[11px] text-[#6B6862] tabular-nums">
-                Category budgets sum to {formatEur(totalCategoryAllocated)}
+                Category budgets sum to {formatMoney(totalCategoryAllocated)}
                 {totalCategoryAllocated > overallBudget.limitCents
-                  ? ` (${formatEur(totalCategoryAllocated - overallBudget.limitCents)} above overall limit)`
+                  ? ` (${formatMoney(totalCategoryAllocated - overallBudget.limitCents)} above overall limit)`
                   : ''}.
               </p>
             )}
@@ -289,10 +291,10 @@ export function BudgetsView({
 
           <div className="w-36">
             <label htmlFor="cat-budget-limit" className="block text-xs font-medium text-[#57544E] mb-1">
-              Limit (EUR)
+              Limit ({currency})
             </label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6862] text-sm">€</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6862] text-sm">{symbol}</span>
               <input
                 id="cat-budget-limit"
                 type="text"
@@ -381,7 +383,7 @@ export function BudgetsView({
                     <div className="flex items-center gap-2 text-xs tabular-nums">
                       {isEditing ? (
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[#6B6862]">€</span>
+                          <span className="text-[#6B6862]">{symbol}</span>
                           <input
                             type="text"
                             inputMode="decimal"
@@ -407,8 +409,8 @@ export function BudgetsView({
                         </div>
                       ) : (
                         <>
-                          <span className="font-semibold text-[#1A1918]">{formatEur(b.spentCents)}</span>
-                          <span className="text-[#9A958E]">/ {formatEur(b.limitCents)}</span>
+                          <span className="font-semibold text-[#1A1918]">{formatMoney(b.spentCents)}</span>
+                          <span className="text-[#9A958E]">/ {formatMoney(b.limitCents)}</span>
                           <button
                             type="button"
                             onClick={() => {
@@ -462,8 +464,8 @@ export function BudgetsView({
                       <span>{b.pct}% used</span>
                       <span>
                         {b.remainingCents >= 0
-                          ? `${formatEur(b.remainingCents)} left`
-                          : `Exceeded by ${formatEur(Math.abs(b.remainingCents))}`}
+                          ? `${formatMoney(b.remainingCents)} left`
+                          : `Exceeded by ${formatMoney(Math.abs(b.remainingCents))}`}
                       </span>
                     </div>
                   </div>

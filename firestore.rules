@@ -39,6 +39,7 @@ rules_version = '2';
 //   - customIncomeCategories: list of unique strings (required, size <= 20, each 1..50 chars)
 //   - customPaymentMethods: list of unique strings (required, size <= 20, each 1..50 chars)
 //   - alertThresholdPct: int (required, 50..100) - Nearing-limit warning threshold percentage
+//   - currency: string (optional, ISO-4217 3 uppercase letters) - Active display/ledger currency code
 //   - updatedAt: timestamp (required, == request.time on create and update) - Last-updated timestamp
 //
 // ===============================================================
@@ -77,7 +78,7 @@ rules_version = '2';
 //   - update:    Owner only (isOwner(userId)),
 //                immutable: ['ownerId'],
 //                mutable: ['customExpenseCategories', 'customIncomeCategories',
-//                          'customPaymentMethods', 'alertThresholdPct', 'updatedAt'],
+//                          'customPaymentMethods', 'alertThresholdPct', 'currency', 'updatedAt'],
 //                isValidUserPreference(), updatedAt == request.time
 //   - delete:    Owner only (isOwner(userId))
 //
@@ -226,8 +227,17 @@ service cloud.firestore {
         'alertThresholdPct',
         'updatedAt'
       ];
+      let allowedFields = [
+        'ownerId',
+        'customExpenseCategories',
+        'customIncomeCategories',
+        'customPaymentMethods',
+        'alertThresholdPct',
+        'currency',
+        'updatedAt'
+      ];
       return data.keys().hasAll(requiredFields)
-        && data.keys().hasOnly(requiredFields)
+        && data.keys().hasOnly(allowedFields)
         && isNonEmptyString(data.ownerId, 128)
         && isValidLabelList25(data.customExpenseCategories)
         && isValidLabelList20(data.customIncomeCategories)
@@ -235,6 +245,7 @@ service cloud.firestore {
         && data.alertThresholdPct is int
         && data.alertThresholdPct >= 50
         && data.alertThresholdPct <= 100
+        && (!('currency' in data) || (data.currency is string && data.currency.size() == 3 && data.currency.matches('^[A-Z]{3}$')))
         && data.updatedAt is timestamp;
     }
 

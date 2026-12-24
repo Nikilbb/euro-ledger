@@ -9,7 +9,8 @@ import {
   type CsvColumnMap,
   type ParsedCsvData,
 } from '../lib/csv';
-import { formatEur, parseEurToCents } from '../lib/format';
+import { useCurrency } from '../lib/CurrencyContext';
+import { parseEurToCents } from '../lib/format';
 
 interface CsvImportModalProps {
   open: boolean;
@@ -31,7 +32,7 @@ const EMPTY_MAP: CsvColumnMap = {
 
 const FIELD_LABELS: Array<{ key: keyof CsvColumnMap; label: string; required?: boolean }> = [
   { key: 'date', label: 'Date', required: true },
-  { key: 'amount', label: 'Amount (€)', required: true },
+  { key: 'amount', label: 'Amount', required: true },
   { key: 'merchant', label: 'Merchant / Description' },
   { key: 'category', label: 'Category' },
   { key: 'type', label: 'Type (income/expense)' },
@@ -46,6 +47,7 @@ export function CsvImportModal({
   onClose,
   onImport,
 }: CsvImportModalProps) {
+  const { format: formatMoney } = useCurrency();
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedCsvData | null>(null);
@@ -359,7 +361,7 @@ export function CsvImportModal({
                             }`}
                           >
                             {row.entry
-                              ? `${row.entry.type === 'income' ? '+' : '-'}${formatEur(row.entry.amountCents)}`
+                              ? `${row.entry.type === 'income' ? '+' : '-'}${formatMoney(row.entry.amountCents)}`
                               : '—'}
                           </td>
                           <td className="py-2 px-3 whitespace-nowrap">

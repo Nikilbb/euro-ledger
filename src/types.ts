@@ -43,6 +43,7 @@ export interface UserPreferences {
   customIncomeCategories: string[];
   customPaymentMethods: string[];
   alertThresholdPct: number;
+  currency?: string; // 3-letter ISO-4217 code, e.g. 'EUR', 'INR', 'USD'
   updatedAt?: Timestamp | null;
 }
 

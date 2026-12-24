@@ -15,7 +15,8 @@ import {
 import type { EntryType, Transaction } from '../types';
 import { getCategoryColor } from '../lib/constants';
 import { downloadCsvFile, transactionsToCsv } from '../lib/csv';
-import { formatDateHeading, formatEur, formatEurSigned, formatMonthLabel } from '../lib/format';
+import { useCurrency } from '../lib/CurrencyContext';
+import { formatDateHeading, formatMonthLabel } from '../lib/format';
 
 interface LedgerViewProps {
   month: string;
@@ -42,6 +43,7 @@ export function LedgerView({
   onOpenImport,
   onScanReceipts,
 }: LedgerViewProps) {
+  const { currency, format: formatMoney, formatSigned: formatMoneySigned } = useCurrency();
   const [queryText, setQueryText] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | EntryType>('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -88,7 +90,7 @@ export function LedgerView({
   }, [filtered]);
 
   const handleExport = () => {
-    const csv = transactionsToCsv(filtered);
+    const csv = transactionsToCsv(filtered, currency);
     downloadCsvFile(`euro-ledger-${month}.csv`, csv);
   };
 
@@ -229,8 +231,8 @@ export function LedgerView({
 
           <div className="ml-auto flex items-center gap-3 text-xs tabular-nums text-[#6B6862]">
             <span>{filtered.length} entr{filtered.length === 1 ? 'y' : 'ies'}</span>
-            <span className="text-[#1E6B4F]">+{formatEur(totals.income)}</span>
-            <span className="text-[#1A1918]">-{formatEur(totals.expense)}</span>
+            <span className="text-[#1E6B4F]">+{formatMoney(totals.income)}</span>
+            <span className="text-[#1A1918]">-{formatMoney(totals.expense)}</span>
           </div>
         </div>
       </div>
@@ -261,7 +263,7 @@ export function LedgerView({
                       group.netCents > 0 ? 'text-[#1E6B4F]' : 'text-[#6B6862]'
                     }`}
                   >
-                    {formatEurSigned(group.netCents)}
+                    {formatMoneySigned(group.netCents)}
                   </span>
                 </div>
 
@@ -311,7 +313,7 @@ export function LedgerView({
                             }`}
                           >
                             {tx.type === 'income' ? '+' : '-'}
-                            {formatEur(tx.amountCents)}
+                            {formatMoney(tx.amountCents)}
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">

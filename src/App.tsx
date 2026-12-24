@@ -54,7 +54,9 @@ import {
   OVERALL_BUDGET_KEY,
   SAMPLE_BUDGETS,
 } from './lib/constants';
-import { budgetDocId, currentMonth, formatEur, formatMonthLabel, shiftMonth } from './lib/format';
+import { budgetDocId, currentMonth, formatMonthLabel, shiftMonth } from './lib/format';
+import { DEFAULT_CURRENCY, formatMoney, getCurrencySymbol, normalizeCurrencyCode, POPULAR_CURRENCIES } from './lib/currency';
+import { CurrencyProvider } from './lib/CurrencyContext';
 import { OverviewView } from './components/OverviewView';
 import { LedgerView } from './components/LedgerView';
 import { BudgetsView } from './components/BudgetsView';
@@ -70,6 +72,7 @@ const DEFAULT_PREFS: UserPreferences = {
   customIncomeCategories: [],
   customPaymentMethods: [],
   alertThresholdPct: 80,
+  currency: DEFAULT_CURRENCY,
 };
 
 export function App() {
@@ -78,6 +81,7 @@ export function App() {
   const [showBrowserSignInLink, setShowBrowserSignInLink] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [selectedMonth, setSelectedMonth] = useState(currentMonth());
+  const [previewCurrency, setPreviewCurrency] = useState<string>(DEFAULT_CURRENCY);
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -197,6 +201,7 @@ export function App() {
                 : [],
               alertThresholdPct:
                 typeof data.alertThresholdPct === 'number' ? data.alertThresholdPct : 80,
+              currency: normalizeCurrencyCode(data.currency),
             });
           } else {
             setPreferences({ ...DEFAULT_PREFS, ownerId: currentUser.uid });
@@ -254,6 +259,9 @@ export function App() {
     await signOut(auth);
     pushToast('info', 'Signed out');
   };
+
+  const activeCurrency = user ? normalizeCurrencyCode(preferences.currency) : previewCurrency;
+  const activeSymbol = getCurrencySymbol(activeCurrency);
 
   // Derived lists
   const expenseCategories = useMemo(
@@ -361,7 +369,7 @@ export function App() {
           notes: input.notes,
           updatedAt: serverTimestamp(),
         });
-        pushToast('success', 'Entry updated', `${input.merchant} · ${formatEur(input.amountCents)}`);
+        pushToast('success', 'Entry updated', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
       } else {
         await addDoc(collection(db, 'transactions'), {
           ownerId: activeUser.uid,
@@ -387,22 +395,22 @@ export function App() {
               pushToast(
                 'warning',
                 `${input.category} budget exceeded`,
-                `Now ${formatEur(nextSpent)} of ${formatEur(catStatus.limitCents)} (${nextPct}%)`
+                `Now ${formatMoney(nextSpent, activeCurrency)} of ${formatMoney(catStatus.limitCents, activeCurrency)} (${nextPct}%)`
               );
             } else if (nextPct >= preferences.alertThresholdPct) {
               pushToast(
                 'warning',
                 `Approaching ${input.category} limit`,
-                `${nextPct}% of ${formatEur(catStatus.limitCents)} used`
+                `${nextPct}% of ${formatMoney(catStatus.limitCents, activeCurrency)} used`
               );
             } else {
-              pushToast('success', 'Entry added', `${input.merchant} · ${formatEur(input.amountCents)}`);
+              pushToast('success', 'Entry added', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
             }
           } else {
-            pushToast('success', 'Entry added', `${input.merchant} · ${formatEur(input.amountCents)}`);
+            pushToast('success', 'Entry added', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
           }
         } else {
-          pushToast('success', 'Entry added', `${input.merchant} · ${formatEur(input.amountCents)}`);
+          pushToast('success', 'Entry added', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
         }
 
         if (month !== selectedMonth) {
@@ -499,9 +507,9 @@ export function App() {
         overallBudget && nextOverall !== null && Math.round((nextOverall / overallBudget.limitCents) * 100) >= preferences.alertThresholdPct;
       pushToast(
         crossedLimit ? 'warning' : 'success',
-        `Added ${entries.length} receipt${entries.length === 1 ? '' : 's'} · ${formatEur(totalCents)}`,
+        `Added ${entries.length} receipt${entries.length === 1 ? '' : 's'} · ${formatMoney(totalCents, activeCurrency)}`,
         crossedLimit && overallBudget
-          ? `Monthly spend is now ${formatEur(nextOverall!)} of ${formatEur(overallBudget.limitCents)}.`
+          ? `Monthly spend is now ${formatMoney(nextOverall!, activeCurrency)} of ${formatMoney(overallBudget.limitCents, activeCurrency)}.`
           : undefined
       );
       const latestMonth = entries.map((e) => e.date.slice(0, 7)).sort().pop();
@@ -551,8 +559,8 @@ export function App() {
         nextOverall !== null &&
         Math.round((nextOverall / overallBudget.limitCents) * 100) >= preferences.alertThresholdPct;
       const summaryParts: string[] = [];
-      if (expenseCents > 0) summaryParts.push(`-${formatEur(expenseCents)}`);
-      if (incomeCents > 0) summaryParts.push(`+${formatEur(incomeCents)}`);
+      if (expenseCents > 0) summaryParts.push(`-${formatMoney(expenseCents, activeCurrency)}`);
+      if (incomeCents > 0) summaryParts.push(`+${formatMoney(incomeCents, activeCurrency)}`);
       pushToast(
         crossedLimit ? 'warning' : 'success',
         `Added ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`,
@@ -590,7 +598,7 @@ export function App() {
         });
       }
       const label = category === OVERALL_BUDGET_KEY ? 'Monthly limit' : category;
-      pushToast('success', `${label} saved`, `${formatEur(limitCents)} limit`);
+      pushToast('success', `${label} saved`, `${formatMoney(limitCents, activeCurrency)} limit`);
     } catch (err) {
       pushToast('error', 'Could not save budget');
       handleFirestoreError(err, OperationType.WRITE, `budgets/${id}`);
@@ -617,9 +625,15 @@ export function App() {
         | 'customIncomeCategories'
         | 'customPaymentMethods'
         | 'alertThresholdPct'
+        | 'currency'
       >
     >
   ) => {
+    if (next.currency && !auth.currentUser) {
+      setPreviewCurrency(normalizeCurrencyCode(next.currency));
+      pushToast('success', `Switched currency to ${normalizeCurrencyCode(next.currency)}`, 'Sign in to save this preference across devices.');
+      return;
+    }
     const activeUser = await ensureSignedIn();
     if (!activeUser) return;
     const merged = {
@@ -632,6 +646,7 @@ export function App() {
         next.customPaymentMethods ?? preferences.customPaymentMethods,
       alertThresholdPct:
         next.alertThresholdPct ?? preferences.alertThresholdPct,
+      currency: normalizeCurrencyCode(next.currency ?? preferences.currency),
       updatedAt: serverTimestamp(),
     };
     try {
@@ -709,6 +724,7 @@ export function App() {
   const standaloneUrl = getStandaloneUrl();
 
   return (
+    <CurrencyProvider currency={activeCurrency}>
     <div className="min-h-screen flex flex-col bg-[#FAF9F7] text-[#1A1918]">
       {/* Header */}
       <header className="sticky top-0 z-30 bg-[#FAF9F7]/95 backdrop-blur-md border-b border-[#E7E5E0] safe-area-header">
@@ -716,8 +732,8 @@ export function App() {
           <div className="flex items-center justify-between gap-2 sm:gap-4 h-16">
             {/* Brand */}
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#1A1918] text-white flex items-center justify-center font-display text-xl leading-none shrink-0">
-                €
+              <div className="w-8 h-8 rounded-lg bg-[#1A1918] text-white flex items-center justify-center font-display text-lg leading-none shrink-0">
+                {activeSymbol.length <= 2 ? activeSymbol : activeCurrency}
               </div>
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[#1A1918] truncate">
@@ -751,6 +767,24 @@ export function App() {
 
             {/* Actions & Auth */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <select
+                value={POPULAR_CURRENCIES.some((c) => c.code === activeCurrency) ? activeCurrency : ''}
+                onChange={(e) => {
+                  if (e.target.value) void handleUpdatePreferences({ currency: e.target.value });
+                }}
+                aria-label="Select currency"
+                title="Change currency"
+                className="hidden sm:block px-2 py-2 rounded-xl text-xs font-semibold text-[#1A1918] bg-white border border-[#DFDCD5] hover:bg-[#F3F1EC] focus:outline-none focus:border-[#1E6B4F] transition-colors"
+              >
+                {!POPULAR_CURRENCIES.some((c) => c.code === activeCurrency) && (
+                  <option value="">{activeCurrency}</option>
+                )}
+                {POPULAR_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.symbol ? `${c.symbol} ` : ''}{c.code}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 onClick={() => setReceiptModalOpen(true)}
@@ -1049,6 +1083,7 @@ export function App() {
         </div>
       )}
     </div>
+    </CurrencyProvider>
   );
 }
 

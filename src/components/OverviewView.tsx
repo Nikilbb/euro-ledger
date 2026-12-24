@@ -26,10 +26,8 @@ import {
 } from 'lucide-react';
 import type { BudgetStatus, Transaction } from '../types';
 import { getCategoryColor, OVERALL_BUDGET_KEY } from '../lib/constants';
+import { useCurrency } from '../lib/CurrencyContext';
 import {
-  formatEur,
-  formatEurCompact,
-  formatEurSigned,
   formatMonthLabel,
   formatShortDate,
   formatShortMonth,
@@ -68,6 +66,7 @@ export function OverviewView({
   onGoToTab,
   onLoadSample,
 }: OverviewViewProps) {
+  const { format: formatMoney, formatSigned: formatMoneySigned, formatCompact: formatMoneyCompact, symbol } = useCurrency();
   const summary = useMemo(() => {
     let income = 0;
     let expense = 0;
@@ -198,7 +197,7 @@ export function OverviewView({
                   .map((b) => {
                     const name = b.category === OVERALL_BUDGET_KEY ? 'Monthly total' : b.category;
                     return b.level === 'over'
-                      ? `${name} over by ${formatEur(b.spentCents - b.limitCents)}`
+                      ? `${name} over by ${formatMoney(b.spentCents - b.limitCents)}`
                       : `${name} at ${b.pct}%`;
                   })
                   .join(' · ')}
@@ -227,7 +226,7 @@ export function OverviewView({
               summary.net < 0 ? 'text-[#991B1B]' : 'text-[#1A1918]'
             }`}
           >
-            {formatEurSigned(summary.net)}
+            {formatMoneySigned(summary.net)}
           </div>
           <div className="mt-2.5 text-xs text-[#6B6862]">
             {savingsRate !== null
@@ -242,7 +241,7 @@ export function OverviewView({
             <ArrowUpRight className="w-4 h-4 text-[#1E6B4F]" />
           </div>
           <div className="mt-2 font-display text-4xl leading-none tracking-tight text-[#1E6B4F] tabular-nums">
-            {formatEur(summary.income)}
+            {formatMoney(summary.income)}
           </div>
           <div className="mt-2.5 text-xs text-[#6B6862]">
             {monthTransactions.filter((t) => t.type === 'income').length} deposit
@@ -256,7 +255,7 @@ export function OverviewView({
             <ArrowDownRight className="w-4 h-4 text-[#B91C1C]" />
           </div>
           <div className="mt-2 font-display text-4xl leading-none tracking-tight text-[#1A1918] tabular-nums">
-            {formatEur(summary.expense)}
+            {formatMoney(summary.expense)}
           </div>
           <div className="mt-2.5 text-xs text-[#6B6862]">
             {monthTransactions.filter((t) => t.type === 'expense').length} expense
@@ -289,8 +288,8 @@ export function OverviewView({
                 }`}
               >
                 {overallBudget.remainingCents >= 0
-                  ? formatEur(overallBudget.remainingCents)
-                  : `-${formatEur(Math.abs(overallBudget.remainingCents))}`}
+                  ? formatMoney(overallBudget.remainingCents)
+                  : `-${formatMoney(Math.abs(overallBudget.remainingCents))}`}
               </div>
               <div className="mt-3 space-y-1.5">
                 <div className="h-1.5 w-full rounded-full bg-[#EFECE6] overflow-hidden">
@@ -306,7 +305,7 @@ export function OverviewView({
                   />
                 </div>
                 <div className="text-[11px] text-[#6B6862] tabular-nums">
-                  {overallBudget.remainingCents >= 0 ? 'left of' : 'over'} {formatEur(overallBudget.limitCents)} limit
+                  {overallBudget.remainingCents >= 0 ? 'left of' : 'over'} {formatMoney(overallBudget.limitCents)} limit
                 </div>
               </div>
             </>
@@ -334,7 +333,7 @@ export function OverviewView({
           </h3>
           <p className="text-sm text-[#6B6862] mt-2 max-w-md mx-auto">
             {signedIn
-              ? 'Log your first expense or income entry, scan multiple receipt photos, import a CSV bank statement, or load a sample Euro month.'
+              ? 'Log your first expense or income entry, scan multiple receipt photos, import a CSV bank statement, or load a sample month.'
               : 'Browse the ledger anytime, and sign in with Google when you add entries, scan receipts, set a budget, or import a CSV.'}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -385,7 +384,7 @@ export function OverviewView({
               <h3 className="text-sm font-semibold text-[#1A1918]">Cumulative spending</h3>
               <p className="text-xs text-[#6B6862]">
                 Daily expense pace for {formatMonthLabel(month)}
-                {overallBudget ? ` vs ${formatEur(overallBudget.limitCents)} limit` : ''}
+                {overallBudget ? ` vs ${formatMoney(overallBudget.limitCents)} limit` : ''}
               </p>
             </div>
             {overallBudget && (
@@ -415,7 +414,7 @@ export function OverviewView({
                   tick={{ fontSize: 11, fill: '#8C8880' }}
                   axisLine={false}
                   tickLine={false}
-                  tickFormatter={(v) => `€${v}`}
+                  tickFormatter={(v) => `${symbol}${v}`}
                 />
                 <Tooltip
                   contentStyle={{
@@ -425,7 +424,7 @@ export function OverviewView({
                     fontSize: 12,
                   }}
                   formatter={(value: number, name: string) => [
-                    formatEur(Math.round(value * 100)),
+                    formatMoney(Math.round(value * 100)),
                     name === 'spend' ? 'Cumulative spend' : 'Even budget pace',
                   ]}
                   labelFormatter={(label) => `Day ${label}`}
@@ -502,7 +501,7 @@ export function OverviewView({
                         border: '1px solid #E7E5E0',
                         fontSize: 12,
                       }}
-                      formatter={(value: number) => formatEur(Math.round(value * 100))}
+                      formatter={(value: number) => formatMoney(Math.round(value * 100))}
                     />
                   </PieChart>
                 </ResponsiveContainer>
@@ -519,7 +518,7 @@ export function OverviewView({
                     </div>
                     <div className="flex items-center gap-2 shrink-0 tabular-nums">
                       <span className="text-[#8C8880]">{cat.pct}%</span>
-                      <span className="font-medium text-[#1A1918]">{formatEur(cat.cents)}</span>
+                      <span className="font-medium text-[#1A1918]">{formatMoney(cat.cents)}</span>
                     </div>
                   </div>
                 ))}
@@ -560,7 +559,7 @@ export function OverviewView({
                   tick={{ fontSize: 11, fill: '#8C8880' }}
                   axisLine={false}
                   tickLine={false}
-                  tickFormatter={(v) => formatEurCompact(Math.round(v * 100))}
+                  tickFormatter={(v) => formatMoneyCompact(Math.round(v * 100))}
                 />
                 <Tooltip
                   contentStyle={{
@@ -569,7 +568,7 @@ export function OverviewView({
                     fontSize: 12,
                   }}
                   formatter={(value: number, name: string) => [
-                    formatEur(Math.round(value * 100)),
+                    formatMoney(Math.round(value * 100)),
                     name === 'income' ? 'Income' : 'Expenses',
                   ]}
                 />
@@ -597,7 +596,7 @@ export function OverviewView({
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-[#1A1918]">{m.name}</span>
                     <span className="tabular-nums text-[#57544E]">
-                      {formatEur(m.cents)}{' '}
+                      {formatMoney(m.cents)}{' '}
                       <span className="text-[#9A958E]">({m.pct}%)</span>
                     </span>
                   </div>
@@ -649,7 +648,7 @@ export function OverviewView({
                   }`}
                 >
                   {tx.type === 'income' ? '+' : '-'}
-                  {formatEur(tx.amountCents)}
+                  {formatMoney(tx.amountCents)}
                 </div>
               </div>
             ))}

@@ -9,7 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import type { BudgetStatus, EntryType, TransactionInput } from '../types';
-import { formatEur, formatEurSigned, isValidIsoDate, parseEurToCents, todayIso } from '../lib/format';
+import { useCurrency } from '../lib/CurrencyContext';
+import { isValidIsoDate, parseEurToCents, todayIso } from '../lib/format';
 
 interface BatchEntryModalProps {
   open: boolean;
@@ -119,7 +120,7 @@ function parsePastedLines(
     const sepParts = line.split(/\t|;/).map((p) => p.trim()).filter(Boolean);
     if (sepParts.length >= 2) {
       // Find first part that looks like a money amount
-      const amtIdx = sepParts.findIndex((p) => /^[+-]?\s*€?\s*\d+(?:[.,]\d{1,3})*$/.test(p.replace(/\s*€$/i, '')));
+      const amtIdx = sepParts.findIndex((p) => /^[+-]?\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF)?\s*\d+(?:[.,]\d{1,3})*$/.test(p.replace(/\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF)$/i, '')));
       if (amtIdx >= 0) {
         amountToken = sepParts[amtIdx];
         merchant = sepParts.filter((_, idx) => idx !== amtIdx).join(' · ');
@@ -128,9 +129,9 @@ function parsePastedLines(
 
     if (!amountToken) {
       // Match leading amount: "+3250 Salary" or "€12,50 Coffee" or "-18.90 Lunch"
-      const leadMatch = line.match(/^([+-]?\s*€?\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|[+-]?\s*€?\s*\d+(?:[.,]\d{1,2})?)\s*€?\s+(.+)$/);
+      const leadMatch = line.match(/^([+-]?\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF|Rs\.?)?\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|[+-]?\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF|Rs\.?)?\s*\d+(?:[.,]\d{1,2})?)\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF|Rs\.?)?\s+(.+)$/);
       // Match trailing amount: "Coffee €4.50" or "Lidl 42,90"
-      const trailMatch = line.match(/^(.+?)\s+([+-]?\s*€?\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|[+-]?\s*€?\s*\d+(?:[.,]\d{1,2})?)\s*€?$/);
+      const trailMatch = line.match(/^(.+?)\s+([+-]?\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF|Rs\.?)?\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|[+-]?\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF|Rs\.?)?\s*\d+(?:[.,]\d{1,2})?)\s*(?:[€₹$£¥]|EUR|INR|USD|GBP|AED|CHF|Rs\.?)?$/);
       if (leadMatch) {
         amountToken = leadMatch[1];
         merchant = leadMatch[2];
@@ -187,6 +188,7 @@ export function BatchEntryModal({
   onClose,
   onSaveBatch,
 }: BatchEntryModalProps) {
+  const { symbol, format: formatMoney, formatSigned: formatMoneySigned, formatInput } = useCurrency();
   const initialDate = useMemo(() => {
     const today = todayIso();
     return today.startsWith(defaultMonth) ? today : `${defaultMonth}-01`;
@@ -297,13 +299,13 @@ export function BatchEntryModal({
     if (pct >= 100) {
       return {
         level: 'over' as const,
-        text: `These expenses bring your monthly total to ${formatEur(projected)} (over your ${formatEur(overallBudget.limitCents)} limit).`,
+        text: `These expenses bring your monthly total to ${formatMoney(projected)} (over your ${formatMoney(overallBudget.limitCents)} limit).`,
       };
     }
     if (pct >= alertThresholdPct) {
       return {
         level: 'warning' as const,
-        text: `These expenses bring your monthly total to ${pct}% of your ${formatEur(overallBudget.limitCents)} limit.`,
+        text: `These expenses bring your monthly total to ${pct}% of your ${formatMoney(overallBudget.limitCents)} limit.`,
       };
     }
     return null;
@@ -319,7 +321,7 @@ export function BatchEntryModal({
 
       const cents = parseEurToCents(r.amountStr);
       if (cents === null || cents <= 0) {
-        setError(`Row ${i + 1}: enter a valid amount greater than €0.00.`);
+        setError(`Row ${i + 1}: enter a valid amount greater than ${formatMoney(0)}.`);
         return;
       }
       const merchant = r.merchant.trim();
@@ -471,7 +473,7 @@ export function BatchEntryModal({
           <div className="border border-[#E7E5E0] rounded-xl overflow-hidden">
             <div className="hidden md:grid grid-cols-[64px_112px_1.5fr_1fr_132px_1fr_36px] gap-2 px-3 py-2 bg-[#FAF9F7] border-b border-[#E7E5E0] text-[10px] font-semibold uppercase tracking-wider text-[#6B6862]">
               <div>Type</div>
-              <div>Amount (€)</div>
+              <div>Amount ({symbol})</div>
               <div>Merchant / Description</div>
               <div>Category</div>
               <div>Date</div>
@@ -502,7 +504,7 @@ export function BatchEntryModal({
 
                     <div className="relative">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#6B6862]">
-                        €
+                        {symbol}
                       </span>
                       <input
                         type="text"
@@ -622,16 +624,16 @@ export function BatchEntryModal({
               {summary.validCount} ready
             </span>
             <span className="text-[#1A1918]">
-              Expenses: <strong>{formatEur(summary.expenseCents)}</strong>
+              Expenses: <strong>{formatMoney(summary.expenseCents)}</strong>
             </span>
             {summary.incomeCents > 0 && (
               <span className="text-[#1E6B4F]">
-                Income: <strong>+{formatEur(summary.incomeCents)}</strong>
+                Income: <strong>+{formatMoney(summary.incomeCents)}</strong>
               </span>
             )}
             {(summary.incomeCents > 0 && summary.expenseCents > 0) && (
               <span className="text-[#57544E]">
-                Net: <strong>{formatEurSigned(summary.netCents)}</strong>
+                Net: <strong>{formatMoneySigned(summary.netCents)}</strong>
               </span>
             )}
             {summary.incompleteCount > 0 && (

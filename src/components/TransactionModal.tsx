@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, AlertTriangle, Check } from 'lucide-react';
 import type { BudgetStatus, EntryType, Transaction, TransactionInput } from '../types';
-import { centsToInput, formatEur, isValidIsoDate, parseEurToCents, todayIso } from '../lib/format';
+import { useCurrency } from '../lib/CurrencyContext';
+import { isValidIsoDate, parseEurToCents, todayIso } from '../lib/format';
 
 interface TransactionModalProps {
   open: boolean;
@@ -32,6 +33,7 @@ export function TransactionModal({
   onSubmit,
   onSwitchToBatch,
 }: TransactionModalProps) {
+  const { currency, symbol, format: formatMoney, formatInput: centsToInput } = useCurrency();
   const [type, setType] = useState<EntryType>('expense');
   const [amountStr, setAmountStr] = useState('');
   const [date, setDate] = useState(todayIso());
@@ -104,13 +106,13 @@ export function TransactionModal({
     if (projectedPct >= 100) {
       return {
         level: 'over' as const,
-        message: `Over ${category} budget by ${formatEur(projectedSpent - status.limitCents)} (${projectedPct}% of ${formatEur(status.limitCents)})`,
+        message: `Over ${category} budget by ${formatMoney(projectedSpent - status.limitCents)} (${projectedPct}% of ${formatMoney(status.limitCents)})`,
       };
     }
     if (projectedPct >= alertThresholdPct) {
       return {
         level: 'warning' as const,
-        message: `Pushes ${category} to ${projectedPct}% of your ${formatEur(status.limitCents)} monthly limit`,
+        message: `Pushes ${category} to ${projectedPct}% of your ${formatMoney(status.limitCents)} monthly limit`,
       };
     }
     return null;
@@ -124,7 +126,7 @@ export function TransactionModal({
 
     const parsedCents = parseEurToCents(amountStr);
     if (parsedCents === null || parsedCents <= 0) {
-      setError('Enter a valid amount greater than €0.00.');
+      setError(`Enter a valid amount greater than ${formatMoney(0)}.`);
       return;
     }
     if (!isValidIsoDate(date)) {
@@ -235,11 +237,11 @@ export function TransactionModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="tx-amount" className="block text-xs font-medium text-[#57544E] mb-1.5">
-                Amount (EUR)
+                Amount ({currency})
               </label>
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B6862] font-medium select-none">
-                  €
+                  {symbol}
                 </span>
                 <input
                   id="tx-amount"

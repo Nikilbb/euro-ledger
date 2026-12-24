@@ -15,11 +15,11 @@ import {
 import type { BudgetStatus, TransactionInput } from '../types';
 import {
   centsToInput,
-  formatEur,
   isValidIsoDate,
   parseEurToCents,
   todayIso,
 } from '../lib/format';
+import { useCurrency } from '../lib/CurrencyContext';
 import {
   parseReceiptText,
   preprocessReceiptImage,
@@ -72,6 +72,7 @@ export function ReceiptScanModal({
   onClose,
   onSaveBatch,
 }: ReceiptScanModalProps) {
+  const { currency, symbol, format: formatMoney, formatInput } = useCurrency();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const workerRef = useRef<OcrWorker | null>(null);
   const activeScanRef = useRef<boolean>(false);
@@ -178,7 +179,7 @@ export function ReceiptScanModal({
           updateItem(current.id, {
             status: 'done',
             progress: 100,
-            amountStr: parsed.amountCents ? centsToInput(parsed.amountCents) : '',
+            amountStr: parsed.amountCents ? formatInput(parsed.amountCents) : '',
             confidence: parsed.amountConfidence,
             merchant: parsed.merchant,
             date: parsed.date,
@@ -288,13 +289,13 @@ export function ReceiptScanModal({
     if (pct >= 100) {
       return {
         level: 'over' as const,
-        text: `Adding ${formatEur(summary.totalCents)} brings your monthly total to ${formatEur(projected)} (over your ${formatEur(overallBudget.limitCents)} limit).`,
+        text: `Adding ${formatMoney(summary.totalCents)} brings your monthly total to ${formatMoney(projected)} (over your ${formatMoney(overallBudget.limitCents)} limit).`,
       };
     }
     if (pct >= alertThresholdPct) {
       return {
         level: 'warning' as const,
-        text: `Adding ${formatEur(summary.totalCents)} brings your monthly total to ${pct}% of your ${formatEur(overallBudget.limitCents)} limit.`,
+        text: `Adding ${formatMoney(summary.totalCents)} brings your monthly total to ${pct}% of your ${formatMoney(overallBudget.limitCents)} limit.`,
       };
     }
     return null;
@@ -307,7 +308,7 @@ export function ReceiptScanModal({
       if (!it.included) continue;
       const cents = parseEurToCents(it.amountStr);
       if (cents === null || cents <= 0) {
-        setFormError(`Enter a valid € amount for "${it.merchant}" or uncheck it.`);
+        setFormError(`Enter a valid ${currency} amount for "${it.merchant}" or uncheck it.`);
         return;
       }
       if (!isValidIsoDate(it.date)) {
@@ -419,7 +420,7 @@ export function ReceiptScanModal({
                 </p>
                 <p className="text-xs text-[#6B6862] mt-1.5 max-w-md">
                   Select up to 30 photos at once (JPG, PNG, WEBP). Each receipt is read for its
-                  total <span className="font-medium text-[#1A1918]">€</span> amount, merchant, and date
+                  total <span className="font-medium text-[#1A1918]">{symbol}</span> amount, merchant, and date
                   — you can verify every line before adding them together.
                 </p>
               </div>
@@ -438,7 +439,7 @@ export function ReceiptScanModal({
                         <CheckCircle2 className="w-3.5 h-3.5 text-[#1E6B4F]" />
                         {items.length} photo{items.length === 1 ? '' : 's'} ready ·{' '}
                         <span className="font-semibold text-[#1A1918] tabular-nums">
-                          {formatEur(summary.totalCents)}
+                          {formatMoney(summary.totalCents)}
                         </span>{' '}
                         counted
                       </span>
@@ -592,11 +593,11 @@ export function ReceiptScanModal({
                             <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                               <div>
                                 <label className="block text-[10px] font-medium uppercase tracking-wider text-[#8C8880] mb-0.5">
-                                  Amount (€)
+                                  Amount ({symbol})
                                 </label>
                                 <div className="relative">
                                   <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#6B6862]">
-                                    €
+                                    {symbol}
                                   </span>
                                   <input
                                     type="text"
@@ -713,7 +714,7 @@ export function ReceiptScanModal({
                     {summary.validCount} of {summary.selectedCount} selected:
                   </span>
                   <span className="font-display text-2xl leading-none text-[#1A1918] tabular-nums">
-                    {formatEur(summary.totalCents)}
+                    {formatMoney(summary.totalCents)}
                   </span>
                   {summary.missingAmountCount > 0 && (
                     <span className="text-[11px] font-medium text-[#B45309]">
@@ -750,7 +751,7 @@ export function ReceiptScanModal({
                   ? 'Saving...'
                   : summary.scanningCount > 0
                   ? 'Scanning...'
-                  : `Add ${summary.validCount} expense${summary.validCount === 1 ? '' : 's'} (${formatEur(summary.totalCents)})`}
+                  : `Add ${summary.validCount} expense${summary.validCount === 1 ? '' : 's'} (${formatMoney(summary.totalCents)})`}
               </button>
             </div>
           </div>
