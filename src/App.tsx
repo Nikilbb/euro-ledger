@@ -711,16 +711,16 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F7] text-[#1A1918]">
       {/* Header */}
-      <header className="sticky top-0 z-30 bg-[#FAF9F7]/90 backdrop-blur-md border-b border-[#E7E5E0]">
+      <header className="sticky top-0 z-30 bg-[#FAF9F7]/95 backdrop-blur-md border-b border-[#E7E5E0] safe-area-header">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="flex items-center justify-between gap-4 h-16">
+          <div className="flex items-center justify-between gap-2 sm:gap-4 h-16">
             {/* Brand */}
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-[#1A1918] text-white flex items-center justify-center font-display text-xl leading-none shrink-0">
                 €
               </div>
               <div className="min-w-0">
-                <h1 className="text-base font-semibold tracking-tight text-[#1A1918] truncate">
+                <h1 className="text-sm sm:text-base font-semibold tracking-tight text-[#1A1918] truncate">
                   Euro Ledger
                 </h1>
               </div>
@@ -750,11 +750,11 @@ export function App() {
             </div>
 
             {/* Actions & Auth */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setReceiptModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-[#1E6B4F] bg-[#EDF7F2] border border-[#C8E4D5] hover:bg-[#DFEFE6] transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-[#1E6B4F] bg-[#EDF7F2] border border-[#C8E4D5] hover:bg-[#DFEFE6] transition-colors"
                 title="Scan multiple receipt photos"
                 aria-label="Scan receipts"
               >
@@ -767,8 +767,9 @@ export function App() {
                   setEditingEntry(null);
                   setTxModalOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-white bg-[#1A1918] hover:bg-[#2F2D2B] transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-white bg-[#1A1918] hover:bg-[#2F2D2B] transition-colors"
                 title="Add entry (N)"
+                aria-label="Add entry"
               >
                 <Plus className="w-4 h-4" />
                 <span className="hidden sm:inline">Add entry</span>
@@ -776,7 +777,7 @@ export function App() {
 
               {authReady &&
                 (user ? (
-                  <div className="flex items-center gap-2 pl-2 border-l border-[#DFDCD5]">
+                  <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-[#DFDCD5]">
                     {user.photoURL ? (
                       <img
                         src={user.photoURL}
@@ -803,9 +804,10 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => void ensureSignedIn()}
-                    className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-[#1A1918] bg-white border border-[#DFDCD5] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap"
+                    className="px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-[#1A1918] bg-white border border-[#DFDCD5] hover:bg-[#F3F1EC] transition-colors whitespace-nowrap"
                   >
-                    Sign in with Google
+                    <span className="sm:hidden">Sign in</span>
+                    <span className="hidden sm:inline">Sign in with Google</span>
                   </button>
                 ))}
             </div>
@@ -872,7 +874,7 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:py-8 safe-area-x safe-area-main">
         {!user && showBrowserSignInLink && (
           <div className="mb-5 px-4 py-3 rounded-xl bg-white border border-[#E7E5E0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#57544E]">
             <span>
@@ -1009,7 +1011,7 @@ export function App() {
 
       {/* Toasts */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)]">
+        <div className="fixed right-5 safe-area-toast z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)]">
           {toasts.map((t) => (
             <div
               key={t.id}
