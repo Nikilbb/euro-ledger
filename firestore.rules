@@ -1,0 +1,310 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: transactions
+// Document ID: auto-generated string
+// Fields:
+//   - ownerId: string (required, immutable, 1..128 chars) - Authenticated owner UID
+//   - type: string (required, enum: 'expense' | 'income') - Entry direction
+//   - amountCents: int (required, 1..1000000000) - Positive amount in Euro cents
+//   - date: string (required, YYYY-MM-DD format with valid month 01-12 and day 01-31) - Transaction date
+//   - month: string (required, YYYY-MM format matching date[0:7]) - Derived month key
+//   - category: string (required, 1..50 chars) - Expense or income category name
+//   - merchant: string (required, 1..120 chars) - Merchant, payee, or description
+//   - paymentMethod: string (required, 1..50 chars) - Payment instrument label
+//   - notes: string (required, 0..500 chars) - Optional note or reference
+//   - createdAt: timestamp (required, immutable, == request.time on create) - Creation timestamp
+//   - updatedAt: timestamp (required, == request.time on create and update) - Last-updated timestamp
+//
+// Collection: budgets
+// Document ID: deterministic slug ({ownerId}__{month}__{categorySlug})
+// Fields:
+//   - ownerId: string (required, immutable, 1..128 chars) - Authenticated owner UID
+//   - month: string (required, immutable, YYYY-MM or 'default') - Scope month key
+//   - category: string (required, immutable, 1..50 chars) - Category name or '__overall__'
+//   - limitCents: int (required, 1..1000000000) - Positive monthly limit in Euro cents
+//   - createdAt: timestamp (required, immutable, == request.time on create) - Creation timestamp
+//   - updatedAt: timestamp (required, == request.time on create and update) - Last-updated timestamp
+//
+// Collection: preferences
+// Document ID: {userId} (matches authenticated UID)
+// Fields:
+//   - ownerId: string (required, immutable, 1..128 chars, == userId) - Authenticated owner UID
+//   - customExpenseCategories: list of unique strings (required, size <= 25, each 1..50 chars)
+//   - customIncomeCategories: list of unique strings (required, size <= 20, each 1..50 chars)
+//   - customPaymentMethods: list of unique strings (required, size <= 20, each 1..50 chars)
+//   - alertThresholdPct: int (required, 50..100) - Nearing-limit warning threshold percentage
+//   - updatedAt: timestamp (required, == request.time on create and update) - Last-updated timestamp
+//
+// ===============================================================
+// Access Matrix
+// ===============================================================
+//
+// /transactions/{transactionId}
+//   - get, list: Owner only (isAuthenticated() && resource.data.ownerId == request.auth.uid;
+//                client queries with where('ownerId', '==', currentUser.uid))
+//   - create:    Owner only (request.resource.data.ownerId == request.auth.uid),
+//                isValidTransaction(), createdAt == request.time, updatedAt == request.time
+//   - update:    Owner only (resource.data.ownerId == request.auth.uid),
+//                immutable: ['ownerId', 'createdAt'],
+//                mutable: ['type', 'amountCents', 'date', 'month', 'category',
+//                          'merchant', 'paymentMethod', 'notes', 'updatedAt'],
+//                isValidTransaction(), updatedAt == request.time
+//   - delete:    Owner only (resource.data.ownerId == request.auth.uid)
+//
+// /budgets/{budgetId}
+//   - get, list: Owner only (isAuthenticated() && resource.data.ownerId == request.auth.uid;
+//                client queries with where('ownerId', '==', currentUser.uid))
+//   - create:    Owner only (request.resource.data.ownerId == request.auth.uid),
+//                isValidBudget(), createdAt == request.time, updatedAt == request.time
+//   - update:    Owner only (resource.data.ownerId == request.auth.uid),
+//                immutable: ['ownerId', 'month', 'category', 'createdAt'],
+//                mutable: ['limitCents', 'updatedAt'],
+//                isValidBudget(), updatedAt == request.time
+//   - delete:    Owner only (resource.data.ownerId == request.auth.uid)
+//
+// /preferences/{userId}
+//   - get:       Owner only (isOwner(userId))
+//   - list:      Denied (false; client reads doc(db, 'preferences', currentUser.uid) directly)
+//   - create:    Owner only (isOwner(userId) && request.resource.data.ownerId == userId),
+//                isValidUserPreference(), updatedAt == request.time
+//   - update:    Owner only (isOwner(userId)),
+//                immutable: ['ownerId'],
+//                mutable: ['customExpenseCategories', 'customIncomeCategories',
+//                          'customPaymentMethods', 'alertThresholdPct', 'updatedAt'],
+//                isValidUserPreference(), updatedAt == request.time
+//   - delete:    Owner only (isOwner(userId))
+//
+// All other paths: denied by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string
+        && dateStr.matches("^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$");
+    }
+
+    function isValidMonthString(monthStr) {
+      return monthStr is string
+        && monthStr.matches("^\\d{4}-(0[1-9]|1[0-2])$");
+    }
+
+    function isValidBudgetMonth(monthStr) {
+      return monthStr is string
+        && monthStr.matches("^(\\d{4}-(0[1-9]|1[0-2])|default)$");
+    }
+
+    // Validates a list element at idx when present (avoids ternary and out-of-bounds access).
+    function isValidLabelAt(items, idx) {
+      return items.size() <= idx
+        || (items[idx] is string && items[idx].size() >= 1 && items[idx].size() <= 50);
+    }
+
+    function isValidLabelSlice5(items, start) {
+      return isValidLabelAt(items, start)
+        && isValidLabelAt(items, start + 1)
+        && isValidLabelAt(items, start + 2)
+        && isValidLabelAt(items, start + 3)
+        && isValidLabelAt(items, start + 4);
+    }
+
+    function isValidLabelList20(items) {
+      return items is list
+        && items.size() <= 20
+        && isValidLabelSlice5(items, 0)
+        && isValidLabelSlice5(items, 5)
+        && isValidLabelSlice5(items, 10)
+        && isValidLabelSlice5(items, 15)
+        && items.size() == items.toSet().size();
+    }
+
+    function isValidLabelList25(items) {
+      return items is list
+        && items.size() <= 25
+        && isValidLabelSlice5(items, 0)
+        && isValidLabelSlice5(items, 5)
+        && isValidLabelSlice5(items, 10)
+        && isValidLabelSlice5(items, 15)
+        && isValidLabelSlice5(items, 20)
+        && items.size() == items.toSet().size();
+    }
+
+    // ===============================================================
+    // Domain Validators (called in both create and update)
+    // ===============================================================
+
+    function isValidTransaction(data) {
+      let requiredFields = [
+        'ownerId',
+        'type',
+        'amountCents',
+        'date',
+        'month',
+        'category',
+        'merchant',
+        'paymentMethod',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(requiredFields)
+        && isNonEmptyString(data.ownerId, 128)
+        && data.type is string
+        && data.type in ['expense', 'income']
+        && data.amountCents is int
+        && data.amountCents > 0
+        && data.amountCents <= 1000000000
+        && isValidDateString(data.date)
+        && isValidMonthString(data.month)
+        && data.date[0:7] == data.month
+        && isNonEmptyString(data.category, 50)
+        && isNonEmptyString(data.merchant, 120)
+        && isNonEmptyString(data.paymentMethod, 50)
+        && data.notes is string
+        && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudget(data) {
+      let requiredFields = [
+        'ownerId',
+        'month',
+        'category',
+        'limitCents',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(requiredFields)
+        && isNonEmptyString(data.ownerId, 128)
+        && isValidBudgetMonth(data.month)
+        && isNonEmptyString(data.category, 50)
+        && data.limitCents is int
+        && data.limitCents > 0
+        && data.limitCents <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreference(data) {
+      let requiredFields = [
+        'ownerId',
+        'customExpenseCategories',
+        'customIncomeCategories',
+        'customPaymentMethods',
+        'alertThresholdPct',
+        'updatedAt'
+      ];
+      return data.keys().hasAll(requiredFields)
+        && data.keys().hasOnly(requiredFields)
+        && isNonEmptyString(data.ownerId, 128)
+        && isValidLabelList25(data.customExpenseCategories)
+        && isValidLabelList20(data.customIncomeCategories)
+        && isValidLabelList20(data.customPaymentMethods)
+        && data.alertThresholdPct is int
+        && data.alertThresholdPct >= 50
+        && data.alertThresholdPct <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collections
+    // ===============================================================
+
+    match /transactions/{transactionId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidTransaction(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidTransaction(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /budgets/{budgetId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidBudget(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'month', 'category', 'createdAt'])
+        && isValidBudget(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /preferences/{userId} {
+      allow get: if isOwner(userId);
+
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidUserPreference(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidUserPreference(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isOwner(userId);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

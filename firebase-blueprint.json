@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A single income or expense entry recorded in integer Euro cents.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated owner UID.",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "description": "Entry direction: expense or income.",
+          "pattern": "^(expense|income)$"
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Positive amount stored in Euro cents."
+        },
+        "date": {
+          "type": "string",
+          "description": "Transaction date in YYYY-MM-DD format.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "month": {
+          "type": "string",
+          "description": "Derived month key in YYYY-MM format matching the prefix of date.",
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Expense or income category name.",
+          "maxLength": 50
+        },
+        "merchant": {
+          "type": "string",
+          "description": "Merchant, payee, or short description.",
+          "maxLength": 120
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment instrument such as Card, Bank Transfer (SEPA), Cash, UPI, or Digital Wallet.",
+          "maxLength": 50
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional note or reference for the transaction.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "timestamp",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "amountCents",
+        "date",
+        "month",
+        "category",
+        "merchant",
+        "paymentMethod",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "A monthly overall or category spending limit in integer Euro cents.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated owner UID.",
+          "maxLength": 128
+        },
+        "month": {
+          "type": "string",
+          "description": "Month key in YYYY-MM format, or 'default' for recurring baseline limits.",
+          "pattern": "^(\\d{4}-\\d{2}|default)$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Category name, or '__overall__' for the total monthly spending budget.",
+          "maxLength": 50
+        },
+        "limitCents": {
+          "type": "integer",
+          "description": "Positive monthly limit stored in Euro cents."
+        },
+        "createdAt": {
+          "type": "timestamp",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "month",
+        "category",
+        "limitCents",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Per-user ledger preferences including custom categories, payment methods, and alert threshold.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching the document ID.",
+          "maxLength": 128
+        },
+        "customExpenseCategories": {
+          "type": "array",
+          "description": "Additional user-defined expense categories (max 25)."
+        },
+        "customIncomeCategories": {
+          "type": "array",
+          "description": "Additional user-defined income categories (max 20)."
+        },
+        "customPaymentMethods": {
+          "type": "array",
+          "description": "Additional user-defined payment methods (max 20)."
+        },
+        "alertThresholdPct": {
+          "type": "integer",
+          "description": "Percentage threshold (50-100) at which nearing-limit alerts appear."
+        },
+        "updatedAt": {
+          "type": "timestamp",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "customExpenseCategories",
+        "customIncomeCategories",
+        "customPaymentMethods",
+        "alertThresholdPct",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Owner-scoped income and expense entries."
+    },
+    "/budgets/{budgetId}": {
+      "schema": "Budget",
+      "description": "Owner-scoped monthly overall and category budget limits."
+    },
+    "/preferences/{userId}": {
+      "schema": "UserPreference",
+      "description": "Owner-scoped customization preferences."
+    }
+  }
+}
