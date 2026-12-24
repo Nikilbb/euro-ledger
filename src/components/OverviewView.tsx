@@ -414,7 +414,7 @@ export function OverviewView({
                   tick={{ fontSize: 11, fill: '#8C8880' }}
                   axisLine={false}
                   tickLine={false}
-                  tickFormatter={(v) => `${symbol}${v}`}
+                  tickFormatter={(v) => formatMoneyCompact(Math.round(v * 100))}
                 />
                 <Tooltip
                   contentStyle={{

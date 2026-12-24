@@ -30,7 +30,7 @@ export function BudgetsView({
   onDeleteBudget,
   onUpdateThreshold,
 }: BudgetsViewProps) {
-  const { currency, symbol, format: formatMoney, formatInput: centsToInput } = useCurrency();
+  const { effectiveCurrency, symbol, rate, format: formatMoney, formatInput: centsToInput, toBaseEurMinor } = useCurrency();
   const [overallInput, setOverallInput] = useState(
     overallBudget ? centsToInput(overallBudget.limitCents) : ''
   );
@@ -43,13 +43,14 @@ export function BudgetsView({
   const [savingNew, setSavingNew] = useState(false);
   const [editingCat, setEditingCat] = useState<string | null>(null);
   const [editVal, setEditVal] = useState('');
+  const [editInitialVal, setEditInitialVal] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Sync overall input when overall budget changes
+  // Sync overall input when overall budget or live FX rate changes
   React.useEffect(() => {
     if (overallBudget) setOverallInput(centsToInput(overallBudget.limitCents));
     else setOverallInput('');
-  }, [overallBudget?.limitCents, month]);
+  }, [overallBudget?.limitCents, month, effectiveCurrency, rate]);
 
   const unbudgetedCategories = useMemo(() => {
     const active = new Set(budgetStatuses.map((b) => b.category));
@@ -71,12 +72,13 @@ export function BudgetsView({
     setFormError(null);
     const cents = parseEurToCents(overallInput);
     if (!cents || cents <= 0) {
-      setFormError(`Enter a valid overall monthly limit above ${formatMoney(0)}.`);
+      setFormError(`Enter a valid overall monthly limit above ${symbol}0.`);
       return;
     }
+    const baseCents = overallBudget && overallInput.trim() === centsToInput(overallBudget.limitCents).trim() ? overallBudget.limitCents : toBaseEurMinor(cents);
     setSavingOverall(true);
     try {
-      await onSaveBudget(OVERALL_BUDGET_KEY, cents, overallScope === 'month' ? month : 'default');
+      await onSaveBudget(OVERALL_BUDGET_KEY, baseCents, overallScope === 'month' ? month : 'default');
     } finally {
       setSavingOverall(false);
     }
@@ -87,12 +89,12 @@ export function BudgetsView({
     setFormError(null);
     const cents = parseEurToCents(newLimit);
     if (!cents || cents <= 0) {
-      setFormError(`Enter a valid category budget above ${formatMoney(0)}.`);
+      setFormError(`Enter a valid category budget above ${symbol}0.`);
       return;
     }
     setSavingNew(true);
     try {
-      await onSaveBudget(newCategory, cents, newScope === 'month' ? month : 'default');
+      await onSaveBudget(newCategory, toBaseEurMinor(cents), newScope === 'month' ? month : 'default');
       setNewLimit('');
     } finally {
       setSavingNew(false);
@@ -103,10 +105,11 @@ export function BudgetsView({
     setFormError(null);
     const cents = parseEurToCents(editVal);
     if (!cents || cents <= 0) {
-      setFormError(`Enter a valid limit above ${formatMoney(0)}.`);
+      setFormError(`Enter a valid limit above ${symbol}0.`);
       return;
     }
-    await onSaveBudget(status.category, cents, status.monthSource);
+    const baseCents = editInitialVal !== null && editVal.trim() === editInitialVal.trim() ? status.limitCents : toBaseEurMinor(cents);
+    await onSaveBudget(status.category, baseCents, status.monthSource);
     setEditingCat(null);
   };
 
@@ -146,7 +149,7 @@ export function BudgetsView({
         <form onSubmit={handleSaveOverall} className="mt-5 flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[180px] max-w-xs">
             <label htmlFor="overall-limit" className="block text-xs font-medium text-[#57544E] mb-1">
-              Limit ({currency})
+              Limit ({effectiveCurrency})
             </label>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B6862] font-medium">
@@ -291,7 +294,7 @@ export function BudgetsView({
 
           <div className="w-36">
             <label htmlFor="cat-budget-limit" className="block text-xs font-medium text-[#57544E] mb-1">
-              Limit ({currency})
+              Limit ({effectiveCurrency})
             </label>
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6862] text-sm">{symbol}</span>
@@ -415,7 +418,7 @@ export function BudgetsView({
                             type="button"
                             onClick={() => {
                               setEditingCat(b.category);
-                              setEditVal(centsToInput(b.limitCents));
+                              const pre = centsToInput(b.limitCents); setEditVal(pre); setEditInitialVal(pre);
                             }}
                             className="ml-1 px-2 py-1 rounded-lg text-[#57544E] hover:text-[#1A1918] hover:bg-[#F3F1EC] font-medium"
                           >

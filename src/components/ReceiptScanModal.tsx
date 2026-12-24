@@ -72,7 +72,7 @@ export function ReceiptScanModal({
   onClose,
   onSaveBatch,
 }: ReceiptScanModalProps) {
-  const { currency, symbol, format: formatMoney, formatInput } = useCurrency();
+  const { effectiveCurrency, symbol, format: formatMoney, formatDisplayRaw, toBaseEurMinor } = useCurrency();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const workerRef = useRef<OcrWorker | null>(null);
   const activeScanRef = useRef<boolean>(false);
@@ -179,7 +179,7 @@ export function ReceiptScanModal({
           updateItem(current.id, {
             status: 'done',
             progress: 100,
-            amountStr: parsed.amountCents ? formatInput(parsed.amountCents) : '',
+            amountStr: parsed.amountCents ? (parsed.amountCents / 100).toFixed(2) : '',
             confidence: parsed.amountConfidence,
             merchant: parsed.merchant,
             date: parsed.date,
@@ -284,22 +284,23 @@ export function ReceiptScanModal({
 
   const budgetWarning = useMemo(() => {
     if (!overallBudget || summary.totalCents <= 0) return null;
-    const projected = overallBudget.spentCents + summary.totalCents;
+    const baseTotal = toBaseEurMinor(summary.totalCents);
+    const projected = overallBudget.spentCents + baseTotal;
     const pct = Math.round((projected / overallBudget.limitCents) * 100);
     if (pct >= 100) {
       return {
         level: 'over' as const,
-        text: `Adding ${formatMoney(summary.totalCents)} brings your monthly total to ${formatMoney(projected)} (over your ${formatMoney(overallBudget.limitCents)} limit).`,
+        text: `Adding ${formatDisplayRaw(summary.totalCents)} brings your monthly total to ${formatMoney(projected)} (over your ${formatMoney(overallBudget.limitCents)} limit).`,
       };
     }
     if (pct >= alertThresholdPct) {
       return {
         level: 'warning' as const,
-        text: `Adding ${formatMoney(summary.totalCents)} brings your monthly total to ${pct}% of your ${formatMoney(overallBudget.limitCents)} limit.`,
+        text: `Adding ${formatDisplayRaw(summary.totalCents)} brings your monthly total to ${pct}% of your ${formatMoney(overallBudget.limitCents)} limit.`,
       };
     }
     return null;
-  }, [overallBudget, summary.totalCents, alertThresholdPct]);
+  }, [overallBudget, summary.totalCents, alertThresholdPct, toBaseEurMinor, formatDisplayRaw, formatMoney]);
 
   const handleSave = async () => {
     setFormError(null);
@@ -308,7 +309,7 @@ export function ReceiptScanModal({
       if (!it.included) continue;
       const cents = parseEurToCents(it.amountStr);
       if (cents === null || cents <= 0) {
-        setFormError(`Enter a valid ${currency} amount for "${it.merchant}" or uncheck it.`);
+        setFormError(`Enter a valid ${effectiveCurrency} amount for "${it.merchant}" or uncheck it.`);
         return;
       }
       if (!isValidIsoDate(it.date)) {
@@ -318,7 +319,7 @@ export function ReceiptScanModal({
       const merchant = it.merchant.trim().slice(0, 120) || 'Receipt';
       entries.push({
         type: 'expense',
-        amountCents: Math.abs(cents),
+        amountCents: Math.abs(toBaseEurMinor(cents)),
         date: it.date,
         category: it.category.trim().slice(0, 50) || 'Other',
         merchant,
@@ -439,7 +440,7 @@ export function ReceiptScanModal({
                         <CheckCircle2 className="w-3.5 h-3.5 text-[#1E6B4F]" />
                         {items.length} photo{items.length === 1 ? '' : 's'} ready ·{' '}
                         <span className="font-semibold text-[#1A1918] tabular-nums">
-                          {formatMoney(summary.totalCents)}
+                          {formatDisplayRaw(summary.totalCents)}
                         </span>{' '}
                         counted
                       </span>
@@ -714,7 +715,7 @@ export function ReceiptScanModal({
                     {summary.validCount} of {summary.selectedCount} selected:
                   </span>
                   <span className="font-display text-2xl leading-none text-[#1A1918] tabular-nums">
-                    {formatMoney(summary.totalCents)}
+                    {formatDisplayRaw(summary.totalCents)}
                   </span>
                   {summary.missingAmountCount > 0 && (
                     <span className="text-[11px] font-medium text-[#B45309]">
@@ -751,7 +752,7 @@ export function ReceiptScanModal({
                   ? 'Saving...'
                   : summary.scanningCount > 0
                   ? 'Scanning...'
-                  : `Add ${summary.validCount} expense${summary.validCount === 1 ? '' : 's'} (${formatMoney(summary.totalCents)})`}
+                  : `Add ${summary.validCount} expense${summary.validCount === 1 ? '' : 's'} (${formatDisplayRaw(summary.totalCents)})`}
               </button>
             </div>
           </div>

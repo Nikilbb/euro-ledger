@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Download, Globe, Plus, Sparkles, X } from 'lucide-react';
+import { Check, Download, Globe, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import type { Transaction, UserPreferences } from '../types';
 import {
   DEFAULT_EXPENSE_CATEGORIES,
@@ -14,6 +14,7 @@ import {
   POPULAR_CURRENCIES,
 } from '../lib/currency';
 import { useCurrency } from '../lib/CurrencyContext';
+import { formatFxRateDisplay } from '../lib/fx';
 
 interface SettingsViewProps {
   signedIn: boolean;
@@ -43,7 +44,7 @@ export function SettingsView({
   onUpdatePreferences,
   onLoadSample,
 }: SettingsViewProps) {
-  const { currency, symbol, name } = useCurrency();
+  const { currency, effectiveCurrency, symbol, name, rate, rateStatus, rateUpdatedAt, rateSource, refreshRates } = useCurrency();
   const [newExpCat, setNewExpCat] = useState('');
   const [newIncCat, setNewIncCat] = useState('');
   const [newMethod, setNewMethod] = useState('');
@@ -98,7 +99,7 @@ export function SettingsView({
             <div>
               <h2 className="text-base font-semibold text-[#1A1918]">Display currency</h2>
               <p className="text-xs text-[#6B6862] mt-0.5">
-                Use any currency worldwide. Changing this updates symbols and formatting everywhere (existing numbers stay as entered, no exchange-rate conversion).
+                Switch between any currency worldwide with live market exchange-rate conversion. Your saved records remain safely in EUR so switching back never loses precision.
               </p>
             </div>
           </div>
@@ -166,10 +167,38 @@ export function SettingsView({
           </form>
         </div>
 
-        <p className="text-[11px] text-[#6B6862] tabular-nums">
-          Active format preview: <strong className="text-[#1A1918]">{getCurrencyName(currency)}</strong> —{' '}
-          <strong className="text-[#1A1918]">{formatMoney(1245050, currency)}</strong>
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B6862] tabular-nums">
+          <span>
+            {currency !== 'EUR' ? (
+              rateStatus === 'error' ? (
+                'Live exchange rate unavailable — showing base EUR values.'
+              ) : rateStatus === 'loading' ? (
+                'Fetching live market rate…'
+              ) : (
+                <>
+                  Live rate: <strong className="text-[#1A1918]">1 EUR = {formatFxRateDisplay(rate)} {effectiveCurrency}</strong>
+                  {rateUpdatedAt ? ` · ${rateUpdatedAt}` : ''}
+                  {rateSource ? ` (${rateSource})` : ''}
+                </>
+              )
+            ) : (
+              <>
+                Base currency preview: <strong className="text-[#1A1918]">{getCurrencyName(currency)}</strong> —{' '}
+                <strong className="text-[#1A1918]">{formatMoney(100000, currency)}</strong>
+              </>
+            )}
+          </span>
+          {currency !== 'EUR' && (
+            <button
+              type="button"
+              onClick={refreshRates}
+              className="inline-flex items-center gap-1 font-medium text-[#1E6B4F] hover:underline"
+            >
+              <RefreshCw className="w-3 h-3" />
+              Refresh rate
+            </button>
+          )}
+        </div>
 
         {currencyError && (
           <div
@@ -398,7 +427,7 @@ export function SettingsView({
             onClick={() =>
               downloadCsvFile(
                 `euro-ledger-all-${currency.toLowerCase()}.csv`,
-                transactionsToCsv(allTransactions, currency)
+                transactionsToCsv(allTransactions, effectiveCurrency, rate)
               )
             }
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#1A1918] bg-white border border-[#DFDCD5] hover:bg-[#FAF9F7] disabled:opacity-45 rounded-xl transition-colors"

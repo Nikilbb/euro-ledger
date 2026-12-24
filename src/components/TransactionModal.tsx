@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { X, AlertTriangle, Check } from 'lucide-react';
 import type { BudgetStatus, EntryType, Transaction, TransactionInput } from '../types';
 import { useCurrency } from '../lib/CurrencyContext';
+import { formatMoney as formatBaseMoney } from '../lib/currency';
 import { isValidIsoDate, parseEurToCents, todayIso } from '../lib/format';
 
 interface TransactionModalProps {
@@ -33,9 +34,10 @@ export function TransactionModal({
   onSubmit,
   onSwitchToBatch,
 }: TransactionModalProps) {
-  const { currency, symbol, format: formatMoney, formatInput: centsToInput } = useCurrency();
+  const { effectiveCurrency, symbol, rate, format: formatMoney, formatInput: centsToInput, toBaseEurMinor } = useCurrency();
   const [type, setType] = useState<EntryType>('expense');
   const [amountStr, setAmountStr] = useState('');
+  const [initialAmountStr, setInitialAmountStr] = useState<string | null>(null);
   const [date, setDate] = useState(todayIso());
   const [category, setCategory] = useState(expenseCategories[0] || 'Groceries');
   const [merchant, setMerchant] = useState('');
@@ -48,7 +50,9 @@ export function TransactionModal({
     setError(null);
     if (initialEntry) {
       setType(initialEntry.type);
-      setAmountStr(centsToInput(initialEntry.amountCents));
+      const prefilled = centsToInput(initialEntry.amountCents);
+      setAmountStr(prefilled);
+      setInitialAmountStr(prefilled);
       setDate(initialEntry.date);
       setCategory(initialEntry.category);
       setMerchant(initialEntry.merchant);
@@ -58,13 +62,14 @@ export function TransactionModal({
       const today = todayIso();
       setType('expense');
       setAmountStr('');
+      setInitialAmountStr(null);
       setDate(today.startsWith(defaultMonth) ? today : `${defaultMonth}-01`);
       setCategory(expenseCategories[0] || 'Groceries');
       setMerchant('');
       setPaymentMethod(paymentMethods[0] || 'Card');
       setNotes('');
     }
-  }, [open, initialEntry, defaultMonth, expenseCategories, paymentMethods]);
+  }, [open, initialEntry, defaultMonth, expenseCategories, paymentMethods, effectiveCurrency, rate]);
 
   const categories = useMemo(() => {
     const base = type === 'expense' ? expenseCategories : incomeCategories;
@@ -91,8 +96,9 @@ export function TransactionModal({
   const budgetImpact = useMemo(() => {
     if (type !== 'expense') return null;
     if (!date.startsWith(defaultMonth)) return null;
-    const cents = parseEurToCents(amountStr);
-    if (!cents || cents <= 0) return null;
+    const parsed = parseEurToCents(amountStr);
+    if (!parsed || parsed <= 0) return null;
+    const cents = initialEntry && initialAmountStr !== null && amountStr.trim() === initialAmountStr.trim() ? initialEntry.amountCents : toBaseEurMinor(parsed);
 
     const status = budgetStatuses.find((b) => b.category === category);
     if (!status || status.limitCents <= 0) return null;
@@ -116,7 +122,7 @@ export function TransactionModal({
       };
     }
     return null;
-  }, [type, date, defaultMonth, amountStr, budgetStatuses, category, initialEntry, alertThresholdPct]);
+  }, [type, date, defaultMonth, amountStr, initialAmountStr, budgetStatuses, category, initialEntry, alertThresholdPct, toBaseEurMinor]);
 
   if (!open) return null;
 
@@ -126,7 +132,7 @@ export function TransactionModal({
 
     const parsedCents = parseEurToCents(amountStr);
     if (parsedCents === null || parsedCents <= 0) {
-      setError(`Enter a valid amount greater than ${formatMoney(0)}.`);
+      setError(`Enter a valid amount greater than ${symbol}0.`);
       return;
     }
     if (!isValidIsoDate(date)) {
@@ -152,7 +158,7 @@ export function TransactionModal({
       await onSubmit(
         {
           type,
-          amountCents: Math.abs(parsedCents),
+          amountCents: initialEntry && initialAmountStr !== null && amountStr.trim() === initialAmountStr.trim() ? initialEntry.amountCents : Math.abs(toBaseEurMinor(parsedCents)),
           date,
           category: category.trim().slice(0, 50),
           merchant: trimmedMerchant,
@@ -237,7 +243,7 @@ export function TransactionModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="tx-amount" className="block text-xs font-medium text-[#57544E] mb-1.5">
-                Amount ({currency})
+                Amount ({effectiveCurrency})
               </label>
               <div className="relative">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B6862] font-medium select-none">
@@ -255,6 +261,11 @@ export function TransactionModal({
                   required
                 />
               </div>
+              {effectiveCurrency !== 'EUR' && (parseEurToCents(amountStr) ?? 0) > 0 && (
+                <p className="mt-1 text-[11px] text-[#6B6862] tabular-nums">
+                  ≈ {formatBaseMoney(Math.abs(toBaseEurMinor(parseEurToCents(amountStr) || 0)), 'EUR')} stored at live rate
+                </p>
+              )}
             </div>
 
             <div>

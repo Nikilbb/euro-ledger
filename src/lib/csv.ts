@@ -30,15 +30,21 @@ function escapeCsvCell(value: string): string {
   return needsQuotes ? `"${safe}"` : safe;
 }
 
-export function transactionsToCsv(transactions: Transaction[], currency = 'EUR'): string {
+export function transactionsToCsv(
+  transactions: Transaction[],
+  currency = 'EUR',
+  rate = 1
+): string {
   const header = ['date', 'type', 'amount', 'currency', 'category', 'merchant', 'paymentMethod', 'notes'];
   const lines = [header.join(',')];
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
   for (const tx of transactions) {
+    const convertedCents = Math.round(tx.amountCents * safeRate);
     lines.push(
       [
         tx.date,
         tx.type,
-        (tx.amountCents / 100).toFixed(2),
+        (convertedCents / 100).toFixed(2),
         currency,
         escapeCsvCell(tx.category),
         escapeCsvCell(tx.merchant),

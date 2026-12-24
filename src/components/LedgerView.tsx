@@ -43,7 +43,7 @@ export function LedgerView({
   onOpenImport,
   onScanReceipts,
 }: LedgerViewProps) {
-  const { currency, format: formatMoney, formatSigned: formatMoneySigned } = useCurrency();
+  const { effectiveCurrency, rate, format: formatMoney, formatSigned: formatMoneySigned } = useCurrency();
   const [queryText, setQueryText] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | EntryType>('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -90,7 +90,7 @@ export function LedgerView({
   }, [filtered]);
 
   const handleExport = () => {
-    const csv = transactionsToCsv(filtered, currency);
+    const csv = transactionsToCsv(filtered, effectiveCurrency, rate);
     downloadCsvFile(`euro-ledger-${month}.csv`, csv);
   };
 

@@ -47,13 +47,14 @@ export function CsvImportModal({
   onClose,
   onImport,
 }: CsvImportModalProps) {
-  const { format: formatMoney } = useCurrency();
+  const { effectiveCurrency, formatDisplayRaw, toBaseEurMinor } = useCurrency();
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedCsvData | null>(null);
   const [colMap, setColMap] = useState<CsvColumnMap>(EMPTY_MAP);
   const [inferSign, setInferSign] = useState(false);
   const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const [convertFromDisplay, setConvertFromDisplay] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +89,7 @@ export function CsvImportModal({
     setColMap(EMPTY_MAP);
     setInferSign(false);
     setSkipDuplicates(true);
+    setConvertFromDisplay(false);
     setError(null);
   };
 
@@ -140,7 +142,12 @@ export function CsvImportModal({
     }
     const entries = previewRows
       .filter((r) => r.entry && (!skipDuplicates || !r.isDuplicate))
-      .map((r) => r.entry as TransactionInput);
+      .map((r) => {
+        const e = r.entry as TransactionInput;
+        return convertFromDisplay && effectiveCurrency !== 'EUR'
+          ? { ...e, amountCents: Math.max(1, Math.abs(toBaseEurMinor(e.amountCents))) }
+          : e;
+      });
 
     if (entries.length === 0) {
       setError('No new valid entries to import.');
@@ -289,6 +296,17 @@ export function CsvImportModal({
                   />
                   Skip duplicates matching date, amount & merchant
                 </label>
+                {effectiveCurrency !== 'EUR' && (
+                  <label className="inline-flex items-center gap-2 text-xs text-[#43413C] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={convertFromDisplay}
+                      onChange={(e) => setConvertFromDisplay(e.target.checked)}
+                      className="rounded border-[#DFDCD5] accent-[#1E6B4F]"
+                    />
+                    Amounts in CSV are in {effectiveCurrency} (convert at live rate)
+                  </label>
+                )}
                 {colMap.type === -1 && (
                   <label className="inline-flex items-center gap-2 text-xs text-[#43413C] cursor-pointer">
                     <input
@@ -361,7 +379,7 @@ export function CsvImportModal({
                             }`}
                           >
                             {row.entry
-                              ? `${row.entry.type === 'income' ? '+' : '-'}${formatMoney(row.entry.amountCents)}`
+                              ? `${row.entry.type === 'income' ? '+' : '-'}${formatDisplayRaw(row.entry.amountCents)}`
                               : '—'}
                           </td>
                           <td className="py-2 px-3 whitespace-nowrap">

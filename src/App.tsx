@@ -22,6 +22,7 @@ import {
   ExternalLink,
   LogOut,
   Plus,
+  RefreshCw,
   X,
   AlertTriangle,
   CheckCircle2,
@@ -57,7 +58,8 @@ import {
 } from './lib/constants';
 import { budgetDocId, currentMonth, formatMonthLabel, shiftMonth } from './lib/format';
 import { DEFAULT_CURRENCY, formatMoney, getCurrencySymbol, normalizeCurrencyCode, POPULAR_CURRENCIES } from './lib/currency';
-import { CurrencyProvider } from './lib/CurrencyContext';
+import { CurrencyProvider, type FxRateStatus } from './lib/CurrencyContext';
+import { convertFromEurMinor, fetchLiveEurRates, formatFxRateDisplay, type FxRatesSnapshot } from './lib/fx';
 import { OverviewView } from './components/OverviewView';
 import { LedgerView } from './components/LedgerView';
 import { BudgetsView } from './components/BudgetsView';
@@ -83,6 +85,8 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
   const [selectedMonth, setSelectedMonth] = useState(currentMonth());
   const [previewCurrency, setPreviewCurrency] = useState<string>(DEFAULT_CURRENCY);
+  const [fxSnapshot, setFxSnapshot] = useState<FxRatesSnapshot | null>(null);
+  const [fxStatus, setFxStatus] = useState<FxRateStatus>('idle');
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -261,8 +265,31 @@ export function App() {
     pushToast('info', 'Signed out');
   };
 
+  const refreshRates = useCallback(() => {
+    setFxStatus('loading');
+    fetchLiveEurRates()
+      .then((snap) => {
+        setFxSnapshot(snap);
+        setFxStatus('live');
+      })
+      .catch(() => {
+        setFxStatus('error');
+      });
+  }, []);
+
+  useEffect(() => {
+    refreshRates();
+    const interval = window.setInterval(refreshRates, 30 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [refreshRates]);
+
   const activeCurrency = user ? normalizeCurrencyCode(preferences.currency) : previewCurrency;
-  const activeSymbol = getCurrencySymbol(activeCurrency);
+  const rawRate = activeCurrency === 'EUR' ? 1 : (fxSnapshot?.rates[activeCurrency] ?? null);
+  const hasLiveRate = activeCurrency === 'EUR' || (rawRate !== null && Number.isFinite(rawRate) && rawRate > 0);
+  const effectiveCurrency = hasLiveRate ? activeCurrency : 'EUR';
+  const activeRate = effectiveCurrency === 'EUR' ? 1 : (rawRate as number);
+  const activeSymbol = getCurrencySymbol(effectiveCurrency);
+  const fmtDisplay = (eurMinor: number) => formatMoney(convertFromEurMinor(eurMinor, activeRate), effectiveCurrency);
 
   // Derived lists
   const expenseCategories = useMemo(
@@ -370,7 +397,7 @@ export function App() {
           notes: input.notes,
           updatedAt: serverTimestamp(),
         });
-        pushToast('success', 'Entry updated', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
+        pushToast('success', 'Entry updated', `${input.merchant} · ${fmtDisplay(input.amountCents)}`);
       } else {
         await addDoc(collection(db, 'transactions'), {
           ownerId: activeUser.uid,
@@ -396,22 +423,22 @@ export function App() {
               pushToast(
                 'warning',
                 `${input.category} budget exceeded`,
-                `Now ${formatMoney(nextSpent, activeCurrency)} of ${formatMoney(catStatus.limitCents, activeCurrency)} (${nextPct}%)`
+                `Now ${fmtDisplay(nextSpent)} of ${fmtDisplay(catStatus.limitCents)} (${nextPct}%)`
               );
             } else if (nextPct >= preferences.alertThresholdPct) {
               pushToast(
                 'warning',
                 `Approaching ${input.category} limit`,
-                `${nextPct}% of ${formatMoney(catStatus.limitCents, activeCurrency)} used`
+                `${nextPct}% of ${fmtDisplay(catStatus.limitCents)} used`
               );
             } else {
-              pushToast('success', 'Entry added', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
+              pushToast('success', 'Entry added', `${input.merchant} · ${fmtDisplay(input.amountCents)}`);
             }
           } else {
-            pushToast('success', 'Entry added', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
+            pushToast('success', 'Entry added', `${input.merchant} · ${fmtDisplay(input.amountCents)}`);
           }
         } else {
-          pushToast('success', 'Entry added', `${input.merchant} · ${formatMoney(input.amountCents, activeCurrency)}`);
+          pushToast('success', 'Entry added', `${input.merchant} · ${fmtDisplay(input.amountCents)}`);
         }
 
         if (month !== selectedMonth) {
@@ -508,9 +535,9 @@ export function App() {
         overallBudget && nextOverall !== null && Math.round((nextOverall / overallBudget.limitCents) * 100) >= preferences.alertThresholdPct;
       pushToast(
         crossedLimit ? 'warning' : 'success',
-        `Added ${entries.length} receipt${entries.length === 1 ? '' : 's'} · ${formatMoney(totalCents, activeCurrency)}`,
+        `Added ${entries.length} receipt${entries.length === 1 ? '' : 's'} · ${fmtDisplay(totalCents)}`,
         crossedLimit && overallBudget
-          ? `Monthly spend is now ${formatMoney(nextOverall!, activeCurrency)} of ${formatMoney(overallBudget.limitCents, activeCurrency)}.`
+          ? `Monthly spend is now ${fmtDisplay(nextOverall!)} of ${fmtDisplay(overallBudget.limitCents)}.`
           : undefined
       );
       const latestMonth = entries.map((e) => e.date.slice(0, 7)).sort().pop();
@@ -560,8 +587,8 @@ export function App() {
         nextOverall !== null &&
         Math.round((nextOverall / overallBudget.limitCents) * 100) >= preferences.alertThresholdPct;
       const summaryParts: string[] = [];
-      if (expenseCents > 0) summaryParts.push(`-${formatMoney(expenseCents, activeCurrency)}`);
-      if (incomeCents > 0) summaryParts.push(`+${formatMoney(incomeCents, activeCurrency)}`);
+      if (expenseCents > 0) summaryParts.push(`-${fmtDisplay(expenseCents)}`);
+      if (incomeCents > 0) summaryParts.push(`+${fmtDisplay(incomeCents)}`);
       pushToast(
         crossedLimit ? 'warning' : 'success',
         `Added ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}`,
@@ -599,7 +626,7 @@ export function App() {
         });
       }
       const label = category === OVERALL_BUDGET_KEY ? 'Monthly limit' : category;
-      pushToast('success', `${label} saved`, `${formatMoney(limitCents, activeCurrency)} limit`);
+      pushToast('success', `${label} saved`, `${fmtDisplay(limitCents)} limit`);
     } catch (err) {
       pushToast('error', 'Could not save budget');
       handleFirestoreError(err, OperationType.WRITE, `budgets/${id}`);
@@ -725,7 +752,14 @@ export function App() {
   const standaloneUrl = getStandaloneUrl();
 
   return (
-    <CurrencyProvider currency={activeCurrency}>
+    <CurrencyProvider
+      currency={activeCurrency}
+      rate={rawRate}
+      rateStatus={activeCurrency === 'EUR' ? 'live' : fxStatus}
+      rateUpdatedAt={fxSnapshot?.updatedAt ?? null}
+      rateSource={fxSnapshot?.source ?? null}
+      refreshRates={refreshRates}
+    >
     <div className="min-h-screen flex flex-col bg-[#FAF9F7] text-[#1A1918]">
       {/* Header */}
       <header className="sticky top-0 z-30 bg-[#FAF9F7]/95 backdrop-blur-md border-b border-[#E7E5E0] safe-area-header">
@@ -918,6 +952,39 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:py-8 safe-area-x safe-area-main">
+        {activeCurrency !== 'EUR' && (
+          <div
+            role={hasLiveRate ? 'status' : 'alert'}
+            className={`mb-4 px-3.5 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums ${
+              !hasLiveRate && fxStatus === 'error'
+                ? 'bg-[#FFFBEB] border-[#F3DEA8] text-[#92400E]'
+                : 'bg-white border-[#E7E5E0] text-[#57544E]'
+            }`}
+          >
+            <span>
+              {!hasLiveRate && fxStatus === 'loading' ? (
+                `Fetching live EUR → ${activeCurrency} market rate…`
+              ) : !hasLiveRate ? (
+                `Live rate for ${activeCurrency} is unavailable — showing original EUR values.`
+              ) : (
+                <>
+                  Live rate: <strong className="text-[#1A1918]">1 EUR = {formatFxRateDisplay(activeRate)} {activeCurrency}</strong>
+                  {fxSnapshot?.updatedAt ? ` · Updated ${fxSnapshot.updatedAt}` : ''}
+                </>
+              )}
+            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={refreshRates}
+                className="inline-flex items-center gap-1 font-medium text-[#1E6B4F] hover:underline"
+              >
+                <RefreshCw className={`w-3 h-3 ${fxStatus === 'loading' ? 'animate-spin' : ''}`} />
+                {fxStatus === 'loading' ? 'Updating…' : 'Refresh'}
+              </button>
+            </div>
+          </div>
+        )}
         {!user && showBrowserSignInLink && (
           <div className="mb-5 px-4 py-3 rounded-xl bg-white border border-[#E7E5E0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#57544E]">
             <span>

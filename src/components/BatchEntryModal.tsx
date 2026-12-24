@@ -188,7 +188,7 @@ export function BatchEntryModal({
   onClose,
   onSaveBatch,
 }: BatchEntryModalProps) {
-  const { symbol, format: formatMoney, formatSigned: formatMoneySigned, formatInput } = useCurrency();
+  const { effectiveCurrency, symbol, format: formatMoney, formatSigned: formatMoneySigned, formatDisplayRaw, formatDisplayRawSigned, toBaseEurMinor } = useCurrency();
   const initialDate = useMemo(() => {
     const today = todayIso();
     return today.startsWith(defaultMonth) ? today : `${defaultMonth}-01`;
@@ -283,8 +283,9 @@ export function BatchEntryModal({
       const cents = parseEurToCents(r.amountStr);
       if (cents !== null && cents > 0 && r.merchant.trim().length > 0 && isValidIsoDate(r.date)) {
         validCount += 1;
-        if (r.type === 'expense') expenseCents += Math.abs(cents);
-        else incomeCents += Math.abs(cents);
+        const absDisplay = Math.abs(cents);
+        if (r.type === 'expense') expenseCents += absDisplay;
+        else incomeCents += absDisplay;
       } else {
         incompleteCount += 1;
       }
@@ -294,7 +295,7 @@ export function BatchEntryModal({
 
   const budgetWarning = useMemo(() => {
     if (!overallBudget || summary.expenseCents <= 0) return null;
-    const projected = overallBudget.spentCents + summary.expenseCents;
+    const projected = overallBudget.spentCents + toBaseEurMinor(summary.expenseCents);
     const pct = Math.round((projected / overallBudget.limitCents) * 100);
     if (pct >= 100) {
       return {
@@ -309,7 +310,7 @@ export function BatchEntryModal({
       };
     }
     return null;
-  }, [overallBudget, summary.expenseCents, alertThresholdPct]);
+  }, [overallBudget, summary.expenseCents, alertThresholdPct, toBaseEurMinor]);
 
   const handleSave = async () => {
     setError(null);
@@ -321,7 +322,7 @@ export function BatchEntryModal({
 
       const cents = parseEurToCents(r.amountStr);
       if (cents === null || cents <= 0) {
-        setError(`Row ${i + 1}: enter a valid amount greater than ${formatMoney(0)}.`);
+        setError(`Row ${i + 1}: enter a valid amount greater than ${symbol}0.`);
         return;
       }
       const merchant = r.merchant.trim();
@@ -336,7 +337,7 @@ export function BatchEntryModal({
 
       entries.push({
         type: r.type,
-        amountCents: Math.abs(cents),
+        amountCents: Math.abs(toBaseEurMinor(cents)),
         date: r.date,
         category: r.category.trim().slice(0, 50) || (r.type === 'expense' ? 'Other' : 'Other Income'),
         merchant: merchant.slice(0, 120),
@@ -624,16 +625,16 @@ export function BatchEntryModal({
               {summary.validCount} ready
             </span>
             <span className="text-[#1A1918]">
-              Expenses: <strong>{formatMoney(summary.expenseCents)}</strong>
+              Expenses ({effectiveCurrency}): <strong>{formatDisplayRaw(summary.expenseCents)}</strong>
             </span>
             {summary.incomeCents > 0 && (
               <span className="text-[#1E6B4F]">
-                Income: <strong>+{formatMoney(summary.incomeCents)}</strong>
+                Income: <strong>+{formatDisplayRaw(summary.incomeCents)}</strong>
               </span>
             )}
             {(summary.incomeCents > 0 && summary.expenseCents > 0) && (
               <span className="text-[#57544E]">
-                Net: <strong>{formatMoneySigned(summary.netCents)}</strong>
+                Net: <strong>{formatDisplayRawSigned(summary.netCents)}</strong>
               </span>
             )}
             {summary.incompleteCount > 0 && (
