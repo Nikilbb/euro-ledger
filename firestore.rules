@@ -61,7 +61,8 @@ rules_version = '2';
 //   - get, list: Owner only (isAuthenticated() && resource.data.ownerId == request.auth.uid;
 //                client queries with where('ownerId', '==', currentUser.uid))
 //   - create:    Owner only (request.resource.data.ownerId == request.auth.uid),
-//                isValidBudget(), createdAt == request.time, updatedAt == request.time
+//                isValidBudget(), budgetId prefixed with {uid}__{month}__ (+ non-empty slug),
+//                createdAt == request.time, updatedAt == request.time
 //   - update:    Owner only (resource.data.ownerId == request.auth.uid),
 //                immutable: ['ownerId', 'month', 'category', 'createdAt'],
 //                mutable: ['limitCents', 'updatedAt'],
@@ -268,6 +269,8 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidBudget(request.resource.data)
+        && budgetId.size() > request.auth.uid.size() + request.resource.data.month.size() + 4
+        && budgetId[0:request.auth.uid.size() + request.resource.data.month.size() + 4] == request.auth.uid + '__' + request.resource.data.month + '__'
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
